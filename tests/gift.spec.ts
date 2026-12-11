@@ -63,8 +63,10 @@ test('reduced motion keeps the tree, snow and rain animated', async ({page}, inf
   expect(progressed.snow!.nearY).not.toBe(start.snow!.nearY);
   await expect.poll(async () => (await readDebug(page)).buildProgress, {timeout:6000}).toBe(1);
   await page.locator('[data-effect]').click();
-  const rain = (await readDebug(page)).fallingPhotos[0];
-  await expect.poll(async () => (await readDebug(page)).fallingPhotos[0].y).toBeLessThan(rain.y - .8);
+  // Measure after the mode transition, away from the wrap boundary.
+  await page.waitForTimeout(550);
+  const rain = (await readDebug(page)).fallingPhotos.reduce((a, b) => a.y - a.bottom > b.y - b.bottom ? a : b);
+  await expect.poll(async () => (await readDebug(page)).fallingPhotos[rain.index].y).toBeLessThan(rain.y - .8);
 });
 
 test('tree loop exposes build, glow and reset phases', async ({page}) => {

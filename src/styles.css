@@ -89,6 +89,10 @@ h1 {
   color: var(--pearl); font-size: 11px; line-height: 1.2; font-weight: 400;
   text-decoration: none; opacity: .45;
 }
+/* Reserve a separate baseline when the centered pill and credit cannot fit side by side. */
+@media (640px <= width < 800px) {
+  #app { padding-bottom: max(38px, env(safe-area-inset-bottom)); }
+}
 @media (width < 640px) {
   #app { grid-template-rows: auto minmax(0, 1fr) repeat(4, auto); }
   .author-credit {
