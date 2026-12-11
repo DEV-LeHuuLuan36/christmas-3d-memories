@@ -2,6 +2,7 @@ export const SHARE_CONFIG = {
   cloudinaryCloudName: 'ftdv3vzk',
   cloudinaryUploadPreset: 'christmas_gift',
   maxPhotos: 20,
+  maxAudioSizeBytes: 5 * 1024 * 1024,
 } as const;
 
 export interface GiftConfig {

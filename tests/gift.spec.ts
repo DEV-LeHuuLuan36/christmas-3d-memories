@@ -144,7 +144,7 @@ test('tree hitbox opens real 3D falling photos and uploaded photos', async ({pag
   await expect.poll(async () => (await readDebug(page)).fallingPhotos.length, {timeout: 3000}).toBeGreaterThan(0);
 
   await expect(editor.locator('.album-row')).toHaveCount(beforeUpload + 1);
-  await editor.getByRole('button', {name:'Đóng chỉnh sửa album'}).click();
+  await editor.getByRole('button', {name:'Đóng chỉnh sửa'}).click();
   const canvasBox = (await scene.boundingBox())!;
   let photo: FallingPhoto | undefined;
   await expect.poll(async () => {
@@ -186,7 +186,7 @@ test('existing controls and lightbox remain usable', async ({page}) => {
 
   await expect(sound).toBeVisible();
   await expect(edit).toBeVisible();
-  await expect(actions.getByRole('button')).toHaveText(['Nhạc: Tắt', 'Chỉnh sửa album', 'Hiệu ứng: Xoay quanh cây']);
+  await expect(actions.getByRole('button')).toHaveText(['Nhạc: Tắt', 'Hiệu ứng: Xoay quanh cây', 'Chỉnh sửa']);
   await expect(actions.locator('[data-upload]')).toHaveCount(0);
   await expect(page.getByRole('button', {name: 'Mở album', exact: true})).toHaveCount(0);
   await expect(hint).toContainText('Kéo để xoay');
@@ -394,7 +394,12 @@ for (const viewport of [
     await expect(credit).toHaveAttribute('href', 'https://github.com/DEV-LeHuuLuan36/christmas-3d-memories');
     await expect(credit).toHaveAttribute('target', '_blank');
     await expect(credit).toHaveAttribute('rel', 'noopener noreferrer');
-    await expect(actions.getByRole('button')).toHaveCount(3);
+    const buttons = actions.getByRole('button');
+    await expect(buttons).toHaveText(['Nhạc: Tắt', 'Hiệu ứng: Xoay quanh cây', 'Chỉnh sửa']);
+    const boxes = await buttons.evaluateAll(nodes => nodes.map(n => n.getBoundingClientRect().toJSON()));
+    expect(boxes[0].right).toBeLessThanOrEqual(boxes[1].left);
+    expect(boxes[1].right).toBeLessThanOrEqual(boxes[2].left);
+    expect(boxes[2].right).toBeLessThanOrEqual(viewport.width);
     const creditBox = await credit.boundingBox();
     const actionsBox = await actions.boundingBox();
     expect(creditBox).not.toBeNull();

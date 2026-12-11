@@ -5,12 +5,13 @@ const {cloudinaryCloudName: cloud, cloudinaryUploadPreset, maxPhotos} = SHARE_CO
 const validImageId = (id: unknown): id is string =>
   typeof id === 'string' && /^[a-zA-Z0-9_/-]+$/.test(id);
 const validManifestId = (id: unknown): id is string =>
-  typeof id === 'string' && /^[a-zA-Z0-9_./-]+$/.test(id);
+  typeof id === 'string' && /^[a-zA-Z0-9_./-]+$/.test(id) && id.split('/').every(part => part && part !== '.' && part !== '..');
 
 interface GiftManifest {
   to?: unknown;
   m?: unknown;
   p?: unknown;
+  a?: unknown;
 }
 
 export interface GiftState {
@@ -18,6 +19,7 @@ export interface GiftState {
   entries: MemoryDefinition[];
   visible: boolean;
   recipient?: string;
+  audioId?: string;
 }
 
 function sharedEntries(ids: string[]) {
@@ -38,6 +40,7 @@ function parseManifest(data: GiftManifest): GiftState {
     : [];
   const entries = sharedEntries(ids);
   return {
+    audioId: validManifestId(data.a) ? data.a : undefined,
     mode: data.m === 'fall' ? 'fall' : 'orbit',
     entries: entries.length ? entries : memories.slice(0, maxPhotos),
     visible: entries.length > 0,
@@ -59,9 +62,11 @@ export async function readGift(params: URLSearchParams): Promise<GiftState> {
     }
   }
 
+  const audioId = params.get('a');
   const ids = [...new Set((params.get('p') ?? '').split(',').filter(validImageId))].slice(0, maxPhotos);
   const entries = sharedEntries(ids);
   return {
+    audioId: validManifestId(audioId) ? audioId : undefined,
     mode: params.get('m') === 'fall' ? 'fall' : 'orbit',
     entries: entries.length ? entries : memories.slice(0, maxPhotos),
     visible: entries.length > 0,
@@ -86,13 +91,29 @@ export async function uploadPhoto(memory: MemoryDefinition, signal: AbortSignal)
   return id;
 }
 
+export function sharedAudioUrl(id: string) {
+  return `https://res.cloudinary.com/${cloud}/video/upload/f_mp3,q_auto:eco/${id}`;
+}
+
+export async function uploadAudio(file: File, signal: AbortSignal): Promise<string> {
+  const body = new FormData();
+  body.append('file', file);
+  body.append('upload_preset', cloudinaryUploadPreset);
+  const response = await fetch(`https://api.cloudinary.com/v1_1/${cloud}/video/upload`, {method:'POST', body, signal});
+  if (!response.ok) throw new Error('Không tải được nhạc lên Cloudinary.');
+  const {public_id} = await response.json();
+  if (!validManifestId(public_id)) throw new Error('Mã nhạc không hợp lệ.');
+  return public_id;
+}
+
 async function uploadManifest(
   name: string,
   mode: PhotoEffectMode,
   ids: string[],
   signal: AbortSignal,
+  audioId?: string,
 ) {
-  const blob = new Blob([JSON.stringify({to: name, m: mode, p: ids})], {type: 'application/json'});
+  const blob = new Blob([JSON.stringify({to: name, m: mode, p: ids, a: audioId})], {type: 'application/json'});
   const form = new FormData();
   form.append('file', blob, 'gift.json');
   form.append('upload_preset', cloudinaryUploadPreset);
@@ -110,21 +131,22 @@ function baseUrl() {
   return `${location.origin}${location.pathname}`;
 }
 
-function legacyLink(name: string, mode: PhotoEffectMode, ids: string[]) {
+function legacyLink(name: string, mode: PhotoEffectMode, ids: string[], audioId?: string) {
   const url = new URL(baseUrl());
   if (name !== giftConfig.recipient) url.searchParams.set('to', name);
   if (mode !== 'orbit') url.searchParams.set('m', mode);
   if (ids.length) url.searchParams.set('p', ids.join(','));
+  if (audioId) url.searchParams.set('a', audioId);
   return url.toString();
 }
 
-export async function giftLink(name: string, mode: PhotoEffectMode, ids: string[], signal: AbortSignal) {
-  if (name === giftConfig.recipient && mode === 'orbit' && ids.length === 0) return baseUrl();
+export async function giftLink(name: string, mode: PhotoEffectMode, ids: string[], signal: AbortSignal, audioId?: string) {
+  if (name === giftConfig.recipient && mode === 'orbit' && ids.length === 0 && !audioId) return baseUrl();
   try {
-    const manifestId = await uploadManifest(name, mode, ids, signal);
+    const manifestId = await uploadManifest(name, mode, ids, signal, audioId);
     return `${baseUrl()}?g=${encodeURIComponent(manifestId)}`;
   } catch {
     signal.throwIfAborted();
-    return legacyLink(name, mode, ids);
+    return legacyLink(name, mode, ids, audioId);
   }
 }

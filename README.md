@@ -28,6 +28,7 @@ Kéo để xoay camera, chạm vào cây để hiện/ẩn album. Bấm một kh
 
 ### Cá nhân hóa & chia sẻ
 - Sửa inline tên người nhận; trang mở bình thường giữ URL sạch.
+- Trong **Chỉnh sửa → Nhạc nền**, chọn MP3, M4A, OGG hoặc WebM chỉ có âm thanh, tối đa **5 MB**. Nhạc phát lặp trong phiên; chọn **Dùng nhạc mặc định** để khôi phục. Chỉ khi bấm **Chia sẻ link**, tệp mới được tải lên Cloudinary. Người nhận bật **Nhạc** để nghe bài được gửi.
 - Album tối đa **20 ảnh**, gồm ảnh demo và ảnh tải từ máy.
 - Ảnh local không tự upload. Khi bấm **Chia sẻ link**, ảnh riêng mới được nén/upload lên Cloudinary và metadata được đóng gói thành manifest Raw để tạo link gọn `?g=<id>`.
 - Có tương thích ngược với liên kết cũ dùng `?to=...&m=...&p=...`.
@@ -82,7 +83,7 @@ npm test
 
 1. **Ảnh demo:** thay các file trong `public/photos/` hoặc cập nhật danh sách `memories` trong `src/config.ts`. Giữ tiền tố `import.meta.env.BASE_URL` cho đường dẫn ảnh nội bộ; không commit ảnh riêng tư.
 2. **Tên, lời chúc, nhạc:** sửa `giftConfig` trong `src/config.ts`. Có thể bỏ `audioUrl` nếu không dùng nhạc.
-3. **Chia sẻ Cloudinary:** cấu hình `cloudinaryCloudName`, `cloudinaryUploadPreset` và `maxPhotos` trong `SHARE_CONFIG`. Preset phải là **Unsigned Upload Preset** được phép upload image và raw; không đặt API secret trong frontend.
+3. **Chia sẻ Cloudinary:** cấu hình `cloudinaryCloudName`, `cloudinaryUploadPreset` và `maxPhotos` trong `SHARE_CONFIG`. Preset phải là **Unsigned Upload Preset** được phép upload `image`, `video` (nhạc) và `raw`; không đặt API secret trong frontend.
 4. **GitHub Pages:** giữ `base: '/christmas-3d-memories/'` trong `vite.config.ts`. Khi push lên `main`, workflow chỉ tải artifact và triển khai nếu TypeScript, build và toàn bộ test Playwright đều đạt.
 
 ## Quy ước phát hành

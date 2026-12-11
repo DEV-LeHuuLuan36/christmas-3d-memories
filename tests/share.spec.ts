@@ -18,7 +18,7 @@ test('wheel reaches one third of default distance after resize', async ({page}) 
 
 test('album accepts only remaining slots', async ({page}) => {
   await page.goto('./'); await page.locator('[data-edit]').click();
-  await page.locator('input[type=file]').setInputFiles(await files(page,15));
+  await page.locator('input[accept="image/*"]').setInputFiles(await files(page,15));
   await expect(page.locator('.album-count')).toHaveText('20 / 20 ảnh');
   await expect(page.locator('.album-row')).toHaveCount(20);
   await expect(page.locator('.gift-status')).toHaveText('Tối đa 20 ảnh kỷ niệm.');
@@ -57,7 +57,7 @@ test('explicit share uploads once, creates a manifest, and reopens the gift', as
   });
   await page.route('https://res.cloudinary.com/**', route => route.fulfill({path:'public/photos/memory-01.svg',headers:{'content-type':'image/svg+xml','access-control-allow-origin':'*'}}));
   await page.goto('./?to=Hạnh'); await page.locator('[data-effect]').click(); await page.locator('[data-edit]').click();
-  await page.locator('input[type=file]').setInputFiles(await files(page,1));
+  await page.locator('input[accept="image/*"]').setInputFiles(await files(page,1));
   await expect(page.locator('.album-row')).toHaveCount(9); expect(imageUploads).toBe(0);
   const share = page.locator('#gift-gallery').getByRole('button',{name:'Chia sẻ link',exact:true});
   await expect(share).toBeVisible(); await share.click();

@@ -222,3 +222,6 @@ progress {
 .share-result p { margin: .35rem 0; }
 [data-share-output]:not([hidden]) { display:flex; gap:.4rem; }
 [data-share-output] input { flex:1; min-width:0; color:var(--pearl); background:var(--mist); border:1px solid #766d58; border-radius:.4rem; padding:.45rem; }
+.soundtrack { margin: .8rem 0; padding-top: .65rem; border-top: 1px solid rgb(243 213 155 / 18%); }
+.soundtrack h3 { margin: 0; color: var(--warm); font-size: .86rem; }
+[data-track-name] { display: block; margin: .25rem 0 .45rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: .75rem; }

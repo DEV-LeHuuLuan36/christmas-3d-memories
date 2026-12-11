@@ -21,6 +21,7 @@ async function start() {
   let album = gift.entries;
   const ui = mountGiftUI(panel, {
     initialMode: gift.mode,
+    audioId: gift.audioId,
     get entries() { return album; },
     showPhotos: () => scene?.setPhotosVisible(true),
     togglePhotoMode: () => scene?.togglePhotoMode(),

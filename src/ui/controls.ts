@@ -1,4 +1,5 @@
-import {uploadPhoto, giftLink} from '../gallery/share';
+import {mountSoundtrack} from './soundtrack';
+import {uploadAudio, uploadPhoto, giftLink} from '../gallery/share';
 import {SHARE_CONFIG, giftConfig, type MemoryDefinition} from '../config';
 import {memoryIndex, prepareMemory} from '../gallery/images';
 
@@ -6,6 +7,7 @@ import type {PhotoEffectMode} from '../gallery/sheet';
 
 interface GiftActions {
   initialMode: PhotoEffectMode;
+  audioId?: string;
   readonly entries: readonly MemoryDefinition[];
   showPhotos(): void;
   togglePhotoMode(): void;
@@ -25,27 +27,36 @@ export function mountGiftUI(panel: HTMLElement, actions: GiftActions) {
     <p class="gift-status" role="status"></p>
     <div class="gift-actions" aria-label="Điều khiển trải nghiệm">
       <button type="button" data-sound aria-pressed="false">Nhạc: Tắt</button>
-      <button type="button" data-edit aria-expanded="false" aria-controls="gift-gallery">Chỉnh sửa album</button>
       <button type="button" data-effect>Hiệu ứng: Xoay quanh cây</button>
+      <button type="button" data-edit aria-expanded="false" aria-controls="gift-gallery">Chỉnh sửa</button>
     </div>
-    <section id="gift-gallery" aria-label="Chỉnh sửa album" hidden>
+    <section id="gift-gallery" aria-label="Chỉnh sửa" hidden>
       <div class="gallery-heading">
         <div>
           <p class="eyebrow">Không gian kỷ niệm</p>
-          <h2>Chỉnh sửa album</h2>
+          <h2>Chỉnh sửa</h2>
         </div>
-        <button type="button" data-gallery-header-close aria-label="Đóng chỉnh sửa album">Đóng</button>
+        <button type="button" data-gallery-header-close aria-label="Đóng chỉnh sửa">Đóng</button>
       </div>
       <div class="album-tools">
         <button type="button" data-upload>+ Thêm ảnh</button>
         <input type="file" accept="image/*" multiple hidden>
         <button type="button" data-clear-demos>Xóa ảnh mẫu</button>
-        <button type="button" data-share title="Tải ảnh riêng lên Cloudinary và tạo liên kết">Chia sẻ link</button>
+        <button type="button" data-share title="Tải ảnh và nhạc đã chọn lên Cloudinary và tạo liên kết">Chia sẻ link</button>
       </div>
       <div class="share-result" hidden>
         <p data-share-status role="status"></p>
         <div data-share-output hidden><input aria-label="Link đã tạo" readonly><button type="button" data-copy>Sao chép</button></div>
       </div>
+      <section class="soundtrack" aria-label="Nhạc nền">
+        <h3>Nhạc nền</h3><span data-track-name></span>
+        <div class="album-tools">
+          <button type="button" data-track-pick>Chọn nhạc (≤ 5 MB)</button>
+          <button type="button" data-track-reset hidden>Dùng nhạc mặc định</button>
+          <input type="file" data-track-input accept="audio/mpeg,audio/mp4,audio/ogg,audio/webm,.mp3,.m4a,.ogg,.webm" hidden>
+        </div>
+        <audio loop preload="none"></audio>
+      </section>
       <p class="album-count" role="status"></p>
       <div data-memories></div>
     </section>
@@ -65,7 +76,7 @@ export function mountGiftUI(panel: HTMLElement, actions: GiftActions) {
   const status = q<HTMLElement>('.gift-status');
   const hint = q<HTMLElement>('.scene-hint span');
   const clearDemos = q<HTMLButtonElement>('[data-clear-demos]');
-  const picker = q<HTMLInputElement>('input[type=file]');
+  const picker = q<HTMLInputElement>('input[accept="image/*"]');
   let opener: HTMLElement = edit;
 
   function showStatus(message: string) {
@@ -78,6 +89,8 @@ export function mountGiftUI(panel: HTMLElement, actions: GiftActions) {
       }, 2500);
     }
   }
+
+  const soundtrack = mountSoundtrack(root, sound, actions.audioId, showStatus);
 
   function show(index: number) {
     active = index;
@@ -190,6 +203,7 @@ export function mountGiftUI(panel: HTMLElement, actions: GiftActions) {
     const name = document.querySelector('[data-recipient-name]')!.textContent || giftConfig.recipient;
     const mode = currentMode, ids:string[] = [];
     const pending = entries.filter(m => !m.cloudinaryId).length;
+    const track = soundtrack.current();
     let sent = 0;
     try {
       for (const entry of entries) {
@@ -201,8 +215,12 @@ export function mountGiftUI(panel: HTMLElement, actions: GiftActions) {
         }
         ids.push(id);
       }
+      if (track.file && !track.id) {
+        note.textContent = 'Đang tải nhạc lên…';
+        track.id = await uploadAudio(track.file, controller.signal);
+      }
       note.textContent = 'Đang tạo link…';
-      link.value = await giftLink(name, mode, ids, controller.signal);
+      link.value = await giftLink(name, mode, ids, controller.signal, track.id);
       output.hidden = false;
       await copy();
     } catch {
@@ -232,33 +250,6 @@ export function mountGiftUI(panel: HTMLElement, actions: GiftActions) {
       move(event.key === 'ArrowLeft' ? -1 : 1);
     }
   };
-
-  const audio = giftConfig.audioUrl ? new Audio(giftConfig.audioUrl) : null;
-  if (audio) {
-    audio.loop = true;
-    audio.preload = 'none';
-    audio.volume = 0.65;
-    const sync = () => {
-      const playing = !audio.paused;
-      sound.setAttribute('aria-pressed', String(playing));
-      sound.textContent = playing ? 'Nhạc: Bật' : 'Nhạc: Tắt';
-    };
-    audio.onpause = audio.onplay = sync;
-    sound.onclick = async () => {
-      try {
-        if (audio.paused) await audio.play();
-        else audio.pause();
-      } catch {
-        showStatus('Chưa có tệp nhạc hoặc trình duyệt đang chặn phát nhạc.');
-      }
-      sync();
-    };
-  } else {
-    sound.onclick = () => {
-      sound.setAttribute('aria-pressed', 'false');
-      showStatus('Chưa cấu hình nhạc nền trong src/config.ts.');
-    };
-  }
 
   picker.onchange = async () => {
     const files = [...(picker.files ?? [])];
@@ -308,11 +299,7 @@ export function mountGiftUI(panel: HTMLElement, actions: GiftActions) {
       controller.abort();
       zoomAnimation?.cancel();
       window.clearTimeout(toastTimer);
-      if (audio) {
-        audio.pause();
-        audio.removeAttribute('src');
-        audio.load();
-      }
+      soundtrack.dispose();
       actions.entries
         .filter((memory) => memory.imageUrl.startsWith('blob:'))
         .forEach((memory) => URL.revokeObjectURL(memory.imageUrl));
