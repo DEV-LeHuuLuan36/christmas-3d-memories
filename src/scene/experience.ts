@@ -4,6 +4,22 @@ import type {MemoryDefinition} from '../config';
 import {contactSheet} from '../gallery/sheet';
 import {winterLights} from './lights';
 
+type IntroPhase = 'build' | 'glow' | 'reset' | 'paused';
+type DebugState = {
+  phase: IntroPhase;
+  buildProgress: number;
+  cycleCount: number;
+  mode: 'tree' | 'gallery';
+  photoCount: number;
+  fallingPhotos: ReturnType<ReturnType<typeof contactSheet>['getDebugPhotos']>;
+};
+
+declare global {
+  interface Window {
+    __CHRISTMAS_DEBUG__?: DebugState;
+  }
+}
+
 export interface SceneExperience {
   replay(): void;
   setGallery(open: boolean): void;
@@ -59,22 +75,41 @@ export function mountExperience(
   const ray = new T.Raycaster();
   const pointer = new T.Vector2();
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const cycleDuration = 8000;
-  const growthDuration = 4000;
-  let introStart = performance.now();
+  const buildDuration = 4000;
+  const glowDuration = 4000;
+  const resetDuration = 1000;
+  const cycleDuration = buildDuration + glowDuration + resetDuration;
+  let cycleStart = performance.now();
   let currentCycle = 0;
-  let introDone = false;
   let motionEnabled = true;
   let morph = 0;
   let targetMorph = 0;
-  let down: {x: number; y: number} | undefined;
+  let memoryCount = initial.length;
+  let currentPhase: IntroPhase = reduced ? 'paused' : 'build';
+  let currentProgress = reduced ? 1 : 0;
   let disposed = false;
+  let down: {x: number; y: number} | undefined;
   const activePointers = new Set<number>();
 
+  const updateDebug = () => {
+    const bounds = canvas.getBoundingClientRect();
+    window.__CHRISTMAS_DEBUG__ = {
+      phase: currentPhase,
+      buildProgress: currentProgress,
+      cycleCount: currentCycle,
+      mode: targetMorph > .5 ? 'gallery' : 'tree',
+      photoCount: memoryCount,
+      fallingPhotos: sheet.getDebugPhotos({
+        left: bounds.left,
+        top: bounds.top,
+        width: bounds.width,
+        height: bounds.height,
+      }),
+    };
+  };
+
   const onPointerMove = (event: PointerEvent) => {
-    if (down && Math.hypot(event.clientX - down.x, event.clientY - down.y) > 8) {
-      down = undefined;
-    }
+    if (down && Math.hypot(event.clientX - down.x, event.clientY - down.y) > 8) down = undefined;
   };
   const onCancel = (event: PointerEvent) => {
     activePointers.delete(event.pointerId);
@@ -98,11 +133,10 @@ export function mountExperience(
       -((event.clientY - bounds.top) / bounds.height) * 2 + 1,
     );
     ray.setFromCamera(pointer, camera);
-    const index = targetMorph > 0.5 ? sheet.pick(ray) : undefined;
-    ray.params.Points.threshold = 0.15;
+    const index = targetMorph > .5 ? sheet.pick(ray) : undefined;
     if (index !== undefined) {
       onPick(index);
-    } else if (targetMorph < 0.5 && ray.intersectObject(lights.tree).length) {
+    } else if (targetMorph < .5 && ray.intersectObject(lights.hitbox, false).length) {
       targetMorph = 1;
       onMode(true);
       sheet.show(sheet.page(), performance.now() / 1000);
@@ -137,39 +171,50 @@ export function mountExperience(
   const frame = (now: number) => {
     if (disposed) return;
     const time = now / 1000;
-    let intro = 1;
     let glow = 0;
-    if (motionEnabled && !reduced) {
-      const elapsed = now - introStart;
-      const cycle = Math.floor(elapsed / cycleDuration) + 1;
-      const phase = elapsed % cycleDuration;
-      if (cycle !== currentCycle) {
-        currentCycle = cycle;
-        introDone = false;
-        onCycle(cycle);
-        onProgress(0);
+    let intro = 1;
+
+    if (!motionEnabled || reduced) {
+      currentPhase = 'paused';
+      currentProgress = 1;
+      intro = 1;
+    } else {
+      while (now - cycleStart >= cycleDuration) {
+        cycleStart += cycleDuration;
+        currentCycle++;
+        onCycle(currentCycle);
       }
-      intro = Math.min(1, phase / growthDuration);
-      if (phase >= growthDuration) {
-        glow = 0.5 + 0.5 * Math.sin(((phase - growthDuration) / 1000) * Math.PI * 2);
-      }
-      if (intro >= 1 && !introDone) {
-        introDone = true;
-        onProgress(1);
-      } else if (!introDone) {
-        onProgress(intro);
+      const elapsed = now - cycleStart;
+      if (elapsed < buildDuration) {
+        currentPhase = 'build';
+        currentProgress = T.MathUtils.clamp(elapsed / buildDuration, 0, 1);
+        intro = currentProgress;
+      } else if (elapsed < buildDuration + glowDuration) {
+        currentPhase = 'glow';
+        currentProgress = 1;
+        intro = 1;
+        const glowTime = (elapsed - buildDuration) / glowDuration;
+        glow = .5 + .5 * Math.sin(glowTime * Math.PI * 2);
+      } else {
+        currentPhase = 'reset';
+        const resetProgress = (elapsed - buildDuration - glowDuration) / resetDuration;
+        currentProgress = 1 - T.MathUtils.clamp(resetProgress, 0, 1);
+        intro = currentProgress;
       }
     }
+    onProgress(currentProgress);
+
     morph = T.MathUtils.damp(
       morph,
       targetMorph,
       reduced ? 1000 : 4,
-      Math.min(0.15, (now - last) / 1000),
+      Math.min(.15, (now - last) / 1000),
     );
     last = now;
-    lights.update(time, intro, morph, camera, glow);
+    lights.update(time, intro, morph, camera, glow, currentPhase !== 'glow');
     sheet.update(time, morph, reduced || !motionEnabled);
     controls.update();
+    updateDebug();
     renderer.render(scene, camera);
     requestAnimationFrame(frame);
   };
@@ -177,35 +222,44 @@ export function mountExperience(
 
   return {
     setMemories(items, page) {
+      memoryCount = items.length;
       sheet.setMemories(items, page);
+      updateDebug();
     },
     replay() {
-      introStart = performance.now();
+      cycleStart = performance.now();
       currentCycle = 0;
-      introDone = false;
+      currentPhase = reduced ? 'paused' : 'build';
+      currentProgress = reduced ? 1 : 0;
       targetMorph = 0;
       onMode(false);
-      onProgress(0);
+      onProgress(currentProgress);
+      updateDebug();
     },
     setEffects(enabled) {
       motionEnabled = enabled;
       if (!enabled) {
-        introDone = true;
+        currentPhase = 'paused';
+        currentProgress = 1;
         onProgress(1);
       } else {
-        introStart = performance.now();
+        cycleStart = performance.now();
         currentCycle = 0;
-        introDone = false;
+        currentPhase = 'build';
+        currentProgress = 0;
         onProgress(0);
       }
+      updateDebug();
     },
     setGallery(open) {
       targetMorph = open ? 1 : 0;
       if (open) sheet.show(sheet.page(), performance.now() / 1000);
       onMode(open);
+      updateDebug();
     },
     dispose() {
       disposed = true;
+      delete window.__CHRISTMAS_DEBUG__;
       observer.disconnect();
       canvas.removeEventListener('pointermove', onPointerMove);
       canvas.removeEventListener('pointercancel', onCancel);

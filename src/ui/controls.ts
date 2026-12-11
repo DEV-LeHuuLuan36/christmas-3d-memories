@@ -7,7 +7,6 @@ interface GiftActions {
   effects(enabled: boolean): void;
   update(entries: MemoryDefinition[], page: number): void;
 }
-
 export function mountGiftUI(panel: HTMLElement, actions: GiftActions) {
   const controller = new AbortController();
   const options = {signal: controller.signal};
@@ -15,6 +14,7 @@ export function mountGiftUI(panel: HTMLElement, actions: GiftActions) {
   let active = 0;
   let page = 0;
   let effectsEnabled = true;
+  let toastTimer: number | undefined;
 
   const root = document.createElement('div');
   root.className = 'gift-controls';
@@ -35,7 +35,7 @@ export function mountGiftUI(panel: HTMLElement, actions: GiftActions) {
           <p class="eyebrow">Không gian kỷ niệm</p>
           <h2>Chỉnh sửa album</h2>
         </div>
-        <button type="button" data-gallery-close aria-label="Đóng chỉnh sửa album">Đóng</button>
+        <button type="button" data-gallery-header-close aria-label="Đóng chỉnh sửa album">Đóng</button>
       </div>
       <div class="paging" hidden>
         <button type="button" data-back aria-label="Trang trước">←</button>
@@ -45,7 +45,10 @@ export function mountGiftUI(panel: HTMLElement, actions: GiftActions) {
       <div data-memories></div>
     </section>
     <dialog aria-labelledby="memory-title" aria-describedby="memory-caption">
-      <div class="lightbox-actions"><button type="button" data-close>Đóng</button></div>
+      <div class="lightbox-actions">
+        <button type="button" data-gallery-close aria-label="Đóng album và trở về cây">Đóng album</button>
+        <button type="button" data-close>Đóng ảnh</button>
+      </div>
       <div class="memory-image"><img alt=""><span hidden>Không tải được ảnh.</span></div>
       <p class="memory-date"></p>
       <h2 id="memory-title"></h2>
@@ -73,6 +76,17 @@ export function mountGiftUI(panel: HTMLElement, actions: GiftActions) {
   const picker = q<HTMLInputElement>('input');
   let opener: HTMLElement = edit;
 
+  function showStatus(message: string) {
+    window.clearTimeout(toastTimer);
+    status.textContent = message;
+    status.classList.toggle('is-visible', Boolean(message));
+    if (message) {
+      toastTimer = window.setTimeout(() => {
+        status.classList.remove('is-visible');
+      }, 2500);
+    }
+  }
+
   function show(index: number) {
     active = index;
     const memory = entries[index];
@@ -89,7 +103,8 @@ export function mountGiftUI(panel: HTMLElement, actions: GiftActions) {
   function open(index: number, source: HTMLElement = edit) {
     opener = source;
     show(index);
-    if (!dialog.open) dialog.showModal();
+    if (!dialog.open) dialog.show();
+    root.classList.add('lightbox-open');
   }
 
   function render() {
@@ -132,15 +147,18 @@ export function mountGiftUI(panel: HTMLElement, actions: GiftActions) {
     effect.setAttribute('aria-pressed', String(effectsEnabled));
     effect.textContent = effectsEnabled ? 'Hiệu ứng: Bật' : 'Hiệu ứng: Tắt';
     actions.effects(effectsEnabled);
-    status.textContent = effectsEnabled
+    showStatus(effectsEnabled
       ? 'Hiệu ứng chuyển động đã bật lại.'
-      : 'Hiệu ứng chuyển động đã tạm dừng.';
+      : 'Hiệu ứng chuyển động đã tạm dừng.');
   };
   edit.onclick = showEditor;
-  q<HTMLButtonElement>('[data-gallery-close]').onclick = () => {
+  const closeGallery = () => {
+    if (dialog.open) dialog.close();
     setMode(false);
     actions.mode(false);
   };
+  q<HTMLButtonElement>('[data-gallery-header-close]').onclick = closeGallery;
+  q<HTMLButtonElement>('[data-gallery-close]').onclick = closeGallery;
   q<HTMLButtonElement>('[data-back]').onclick = () => changePage(page - 1);
   q<HTMLButtonElement>('[data-forward]').onclick = () => changePage(page + 1);
   upload.onclick = () => picker.click();
@@ -148,7 +166,10 @@ export function mountGiftUI(panel: HTMLElement, actions: GiftActions) {
   const move = (offset: number) => show(memoryIndex(active, offset, entries.length));
   q<HTMLButtonElement>('[data-prev]').onclick = () => move(-1);
   q<HTMLButtonElement>('[data-next]').onclick = () => move(1);
-  dialog.onclose = () => opener.focus();
+  dialog.onclose = () => {
+    root.classList.remove('lightbox-open');
+    opener.focus();
+  };
   dialog.onkeydown = (event) => {
     if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
       event.preventDefault();
@@ -172,14 +193,14 @@ export function mountGiftUI(panel: HTMLElement, actions: GiftActions) {
         if (audio.paused) await audio.play();
         else audio.pause();
       } catch {
-        status.textContent = 'Chưa có tệp nhạc hoặc trình duyệt đang chặn phát nhạc.';
+        showStatus('Chưa có tệp nhạc hoặc trình duyệt đang chặn phát nhạc.');
       }
       sync();
     };
   } else {
     sound.onclick = () => {
       sound.setAttribute('aria-pressed', 'false');
-      status.textContent = 'Chưa cấu hình nhạc nền trong src/config.ts.';
+      showStatus('Chưa cấu hình nhạc nền trong src/config.ts.');
     };
   }
 
@@ -203,10 +224,10 @@ export function mountGiftUI(panel: HTMLElement, actions: GiftActions) {
     }
     if (controller.signal.aborted) return;
     upload.disabled = false;
-    status.textContent = [
+    showStatus([
       added ? `Đã thêm ${added} ảnh trong phiên này.` : '',
       files.length > added ? `Không mở được ${files.length - added} tệp.` : '',
-    ].filter(Boolean).join(' ');
+    ].filter(Boolean).join(' '));
     if (added) {
       render();
       showEditor();
@@ -235,6 +256,7 @@ export function mountGiftUI(panel: HTMLElement, actions: GiftActions) {
     open,
     dispose() {
       controller.abort();
+      window.clearTimeout(toastTimer);
       if (audio) {
         audio.pause();
         audio.removeAttribute('src');

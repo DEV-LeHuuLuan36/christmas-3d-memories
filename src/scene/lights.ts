@@ -5,51 +5,236 @@ export function winterLights() {
   let seed = 192412;
   const rand = () => ((seed = Math.imul(seed, 1664525) + 1013904223 | 0) >>> 0) / 4294967296;
   const root = new T.Group();
-  const uniforms = { uTime:{value:0}, uIntro:{value:0}, uMorph:{value:0}, uGlow:{value:0}, uPixels:{value:700} };
+  const uniforms = {
+    uTime: {value: 0},
+    uIntro: {value: 0},
+    uMorph: {value: 0},
+    uGlow: {value: 0},
+    uPixels: {value: 700},
+  };
+
   function cloud(snow: boolean) {
-    const n = snow ? 240 : 5200, pos=[], field=[], factors=[], colors=[];
-    const palette = (snow ? ['#e9f0fa','#ccdee5'] : ['#f3d59b','#fff1d0','#ddd5c4','#aa926d']).map(c=>new T.Color(c));
-    for(let i=0;i<n;i++) {
-      const h=rand(), a=rand()*2*Math.PI, k=rand();
-      const strand=i%5===0, angle=strand ? 8*Math.PI*h+rand()*.055 : a;
-      const r=(1-h)**.8*(strand ? 2.05 : (1.25+.75*Math.sqrt(rand()))*(.85+.15*Math.cos(2*Math.PI*(h*6+.13*Math.sin(a*4)))));
-      pos.push(...(snow ? [(rand()-.5)*17,(rand()-.5)*11,(rand()-.5)*11] : [Math.cos(angle)*r, h*4.8-2.4,Math.sin(angle)*r]));
-      field.push(Math.cos(a)*(2+rand()*6), (rand()-.5)*8,Math.sin(a)*(1+rand()*5)-2);
-      factors.push(h,k,rand());colors.push(...palette[Math.floor(rand()*palette.length)].toArray());
+    const n = snow ? 240 : 5200;
+    const pos: number[] = [];
+    const field: number[] = [];
+    const factors: number[] = [];
+    const colors: number[] = [];
+    const palette = (snow ? ['#e9f0fa', '#ccdee5'] : ['#f3d59b', '#fff1d0', '#ddd5c4', '#aa926d'])
+      .map((color) => new T.Color(color));
+
+    for (let i = 0; i < n; i++) {
+      const h = rand();
+      const a = rand() * 2 * Math.PI;
+      const k = rand();
+      const strand = i % 5 === 0;
+      const angle = strand ? 8 * Math.PI * h + rand() * 0.055 : a;
+      const radius = (1 - h) ** 0.8 * (strand
+        ? 2.05
+        : (1.25 + 0.75 * Math.sqrt(rand())) * (0.85 + 0.15 * Math.cos(2 * Math.PI * (h * 6 + 0.13 * Math.sin(a * 4)))));
+
+      pos.push(...(snow
+        ? [(rand() - 0.5) * 17, (rand() - 0.5) * 11, (rand() - 0.5) * 11]
+        : [Math.cos(angle) * radius, h * 4.8 - 2.4, Math.sin(angle) * radius]));
+      field.push(Math.cos(a) * (2 + rand() * 6), (rand() - 0.5) * 8, Math.sin(a) * (1 + rand() * 5) - 2);
+      factors.push(h, k, rand());
+      colors.push(...palette[Math.floor(rand() * palette.length)].toArray());
     }
-    const g=new T.BufferGeometry();
-    for(const [key,data] of [['position',pos],['field',field],['factor',factors],['color',colors]] as const)g.setAttribute(key,new T.Float32BufferAttribute(data,3));
-    const material=new T.ShaderMaterial({uniforms,vertexColors:true,transparent:true,depthWrite:false,blending:T.AdditiveBlending,
-      defines:snow ? {SNOW:1} : {},vertexShader:`
-        attribute vec3 field,factor; uniform float uTime,uIntro,uMorph,uGlow,uPixels; varying vec3 tint; varying float opacity;
-        void main(){ vec3 p=position;float s; tint=color;
-        #ifdef SNOW
-          p.y=mod(p.y+5.5-uTime*(.09+factor.z*.14),11.)-5.5;p.x+=.28*sin(uTime*.22+factor.x*30.);
-          opacity=(.16+.28*factor.y)*(1.-.65*uMorph);s=.024+.022*factor.z;
-        #else
-          float grow=smoothstep(factor.x*.84,factor.x*.84+.16,uIntro);float a=(1.-grow)*3.8+uTime*.06;
-          p.xz=mat2(cos(a),sin(a),-sin(a),cos(a))*p.xz*(1.+(1.-grow)*.55); p.y-=(1.-grow)*.55;
-          p=mix(p,field,uMorph);opacity=grow*(.47+.52*factor.z)*(.93+.07*sin(factor.x*82.+uTime))*(1.-uMorph*.51)*(1.+uGlow*.28);
-          s=(.025+.044*pow(factor.y,3.))*(1.+uGlow*.18);
-        #endif
-          vec4 eye=modelViewMatrix*vec4(p,1.);gl_Position=projectionMatrix*eye;gl_PointSize=clamp(s*uPixels/max(1.,-eye.z),1.4,22.);
-        }`,fragmentShader:`varying vec3 tint;varying float opacity;void main(){float r=length(gl_PointCoord-.5)*2.;if(r>=1.)discard;
-          gl_FragColor=vec4(tint,(exp(-4.*r*r)-.0183)*opacity);
+
+    const geometry = new T.BufferGeometry();
+    for (const [key, data] of [['position', pos], ['field', field], ['factor', factors], ['color', colors]] as const) {
+      geometry.setAttribute(key, new T.Float32BufferAttribute(data, 3));
+    }
+    const material = new T.ShaderMaterial({
+      uniforms,
+      vertexColors: true,
+      transparent: true,
+      depthWrite: false,
+      blending: T.AdditiveBlending,
+      defines: snow ? {SNOW: 1} : {},
+      vertexShader: `
+        attribute vec3 field, factor;
+        uniform float uTime, uIntro, uMorph, uGlow, uPixels;
+        varying vec3 tint;
+        varying float opacity;
+        void main() {
+          vec3 p = position;
+          float s;
+          tint = color;
+          #ifdef SNOW
+            p.y = mod(p.y + 5.5 - uTime * (.09 + factor.z * .14), 11.) - 5.5;
+            p.x += .28 * sin(uTime * .22 + factor.x * 30.);
+            opacity = (.16 + .28 * factor.y) * (1. - .65 * uMorph);
+            s = .024 + .022 * factor.z;
+          #else
+            float grow = smoothstep(factor.x * .84, factor.x * .84 + .16, uIntro);
+            float a = (1. - grow) * 3.8 + uTime * .06;
+            p.xz = mat2(cos(a), sin(a), -sin(a), cos(a)) * p.xz * (1. + (1. - grow) * .55);
+            p.y -= (1. - grow) * .55;
+            p = mix(p, field, uMorph);
+            opacity = grow * (.47 + .52 * factor.z) * (.93 + .07 * sin(factor.x * 82. + uTime))
+              * (1. - uMorph * .51) * (1. + uGlow * .28);
+            s = (.025 + .044 * pow(factor.y, 3.)) * (1. + uGlow * .18);
+          #endif
+          vec4 eye = modelViewMatrix * vec4(p, 1.);
+          gl_Position = projectionMatrix * eye;
+          gl_PointSize = clamp(s * uPixels / max(1., -eye.z), 1.4, 22.);
+        }`,
+      fragmentShader: `
+        varying vec3 tint;
+        varying float opacity;
+        void main() {
+          float radius = length(gl_PointCoord - .5) * 2.;
+          if (radius >= 1.) discard;
+          gl_FragColor = vec4(tint, (exp(-4. * radius * radius) - .0183) * opacity);
           #include <colorspace_fragment>
-        }`});
-    const points=new T.Points(g,material);points.frustumCulled=false;root.add(points);return points;
+        }`,
+    });
+    const points = new T.Points(geometry, material);
+    points.frustumCulled = false;
+    root.add(points);
+    return points;
   }
-  const tree=cloud(false),snow=cloud(true);
-  const starShape=new T.Shape();for(let i=0;i<8;i++){const a=i*Math.PI/4,r=i%2?.035:.22;const x=r*Math.cos(a),y=r*Math.sin(a)*(1.25);if(i)starShape.lineTo(x,y);else starShape.moveTo(x,y)}starShape.closePath();
-  const star=new T.Mesh(new T.ShapeGeometry(starShape),new T.MeshBasicMaterial({color:'#fff1d0',side:T.DoubleSide,transparent:true}));star.position.y=2.54;root.add(star);
-  const wing=new T.Shape();wing.moveTo(0,0);wing.bezierCurveTo(.08,.08,.27,.22,.25,.09);wing.bezierCurveTo(.24,.025,.17,-.015,.12,-.02);wing.bezierCurveTo(.18,-.13,.07,-.16,0,0);
-  const wingGeo=new T.ShapeGeometry(wing,10);const butterflies=Array.from({length:8},(_,i)=>{
-    const body=new T.Group(), material=new T.MeshBasicMaterial({color:['#f3d59b','#c0dbe3','#eee7d7','#d2b5b5'][i%4],side:T.DoubleSide,transparent:true,opacity:.85});
-    const left=new T.Mesh(wingGeo,material),right=left.clone();right.scale.x=-1;body.add(left,right);root.add(body);return {body,left,right};
+
+  function spiralGuide() {
+    const count = 420;
+    const positions: number[] = [];
+    const progress: number[] = [];
+    const colors: number[] = [];
+    const champagne = new T.Color('#f3d59b');
+    const pearl = new T.Color('#fff1d0');
+    for (let i = 0; i < count; i++) {
+      const p = i / (count - 1);
+      const angle = p * Math.PI * 12;
+      const radius = 0.35 + 0.74 * (1 - p) ** 0.65;
+      positions.push(Math.cos(angle) * radius, -2.34 + p * 4.86, Math.sin(angle) * radius);
+      progress.push(p, rand(), 0);
+      colors.push(...(i % 4 ? champagne : pearl).toArray());
+    }
+    const geometry = new T.BufferGeometry();
+    geometry.setAttribute('position', new T.Float32BufferAttribute(positions, 3));
+    geometry.setAttribute('factor', new T.Float32BufferAttribute(progress, 3));
+    geometry.setAttribute('color', new T.Float32BufferAttribute(colors, 3));
+    const guideUniforms = {uTime: {value: 0}, uProgress: {value: 0}, uPixels: {value: 700}};
+    const material = new T.ShaderMaterial({
+      uniforms: guideUniforms,
+      vertexColors: true,
+      transparent: true,
+      depthWrite: false,
+      blending: T.AdditiveBlending,
+      vertexShader: `
+        attribute vec3 factor;
+        uniform float uTime, uProgress, uPixels;
+        varying vec3 tint;
+        varying float opacity;
+        void main() {
+          tint = color;
+          float reveal = smoothstep(factor.x - .035, factor.x + .035, uProgress);
+          float pulse = .76 + .24 * sin(uTime * 4. + factor.y * 18.);
+          opacity = reveal * (.58 + .35 * pulse);
+          vec3 p = position;
+          float a = uTime * .18;
+          p.xz = mat2(cos(a), sin(a), -sin(a), cos(a)) * p.xz;
+          vec4 eye = modelViewMatrix * vec4(p, 1.);
+          gl_Position = projectionMatrix * eye;
+          gl_PointSize = clamp((.034 + .025 * factor.y) * uPixels / max(1., -eye.z), 1.2, 14.);
+        }`,
+      fragmentShader: `
+        varying vec3 tint;
+        varying float opacity;
+        void main() {
+          float radius = length(gl_PointCoord - .5) * 2.;
+          if (radius >= 1.) discard;
+          gl_FragColor = vec4(tint, (exp(-4.2 * radius * radius) - .014) * opacity);
+          #include <colorspace_fragment>
+        }`,
+    });
+    const points = new T.Points(geometry, material);
+    points.frustumCulled = false;
+    root.add(points);
+    return {points, uniforms: guideUniforms};
+  }
+
+  const tree = cloud(false);
+  const snow = cloud(true);
+  const guide = spiralGuide();
+  const hitbox = new T.Mesh(
+    new T.ConeGeometry(2.45, 5.45, 28),
+    new T.MeshBasicMaterial({transparent: true, opacity: 0, depthWrite: false, color: 0xffffff}),
+  );
+  hitbox.position.y = 0.02;
+  hitbox.userData.treeHitbox = true;
+  root.add(hitbox);
+
+  const starShape = new T.Shape();
+  for (let i = 0; i < 8; i++) {
+    const angle = i * Math.PI / 4;
+    const radius = i % 2 ? 0.035 : 0.22;
+    const x = radius * Math.cos(angle);
+    const y = radius * Math.sin(angle) * 1.25;
+    if (i) starShape.lineTo(x, y); else starShape.moveTo(x, y);
+  }
+  starShape.closePath();
+  const star = new T.Mesh(
+    new T.ShapeGeometry(starShape),
+    new T.MeshBasicMaterial({color: '#fff1d0', side: T.DoubleSide, transparent: true}),
+  );
+  star.position.y = 2.54;
+  root.add(star);
+
+  const wing = new T.Shape();
+  wing.moveTo(0, 0);
+  wing.bezierCurveTo(.08, .08, .27, .22, .25, .09);
+  wing.bezierCurveTo(.24, .025, .17, -.015, .12, -.02);
+  wing.bezierCurveTo(.18, -.13, .07, -.16, 0, 0);
+  const wingGeo = new T.ShapeGeometry(wing, 10);
+  const butterflies = Array.from({length: 8}, (_, i) => {
+    const body = new T.Group();
+    const material = new T.MeshBasicMaterial({
+      color: ['#f3d59b', '#c0dbe3', '#eee7d7', '#d2b5b5'][i % 4],
+      side: T.DoubleSide,
+      transparent: true,
+      opacity: .85,
+    });
+    const left = new T.Mesh(wingGeo, material);
+    const right = left.clone();
+    right.scale.x = -1;
+    body.add(left, right);
+    root.add(body);
+    return {body, left, right};
   });
-  return {root, tree, resize(height:number,mobile:boolean){uniforms.uPixels.value=height*1.3;tree.geometry.setDrawRange(0,mobile?2600:5200);snow.geometry.setDrawRange(0,mobile?95:240)},
-    update(t:number,intro:number,morph:number,camera:T.Camera,glow=0){uniforms.uTime.value=t;uniforms.uIntro.value=intro;uniforms.uMorph.value=morph;uniforms.uGlow.value=glow;
-      star.quaternion.copy(camera.quaternion);star.material.opacity=T.MathUtils.smoothstep(intro,.85,1)*(1-morph)*(0.82+glow*.18);star.visible=star.material.opacity>.001;star.scale.setScalar(1+glow*.08);
-      butterflies.forEach(({body,left,right},i)=>{const a=i*2.39996+t*(.10+i*.004);body.position.set(2.3*Math.cos(a),-1.55+i*.44+.28*Math.sin(a*2),1.8*Math.sin(a));body.rotation.set(.25, -a+.6,.25*Math.sin(a));body.scale.setScalar(.74*intro*(1-.65*morph));left.rotation.y=.30+.67*Math.sin(t*2.8+i);right.rotation.y=-left.rotation.y;});
-    }};
+
+  return {
+    root,
+    tree,
+    hitbox,
+    resize(height: number, mobile: boolean) {
+      uniforms.uPixels.value = height * 1.3;
+      guide.uniforms.uPixels.value = height * 1.3;
+      tree.geometry.setDrawRange(0, mobile ? 2600 : 5200);
+      snow.geometry.setDrawRange(0, mobile ? 95 : 240);
+      guide.points.geometry.setDrawRange(0, mobile ? 240 : 420);
+    },
+    update(t: number, intro: number, morph: number, camera: T.Camera, glow = 0, guideVisible = true) {
+      uniforms.uTime.value = t;
+      uniforms.uIntro.value = intro;
+      uniforms.uMorph.value = morph;
+      uniforms.uGlow.value = glow;
+      guide.uniforms.uTime.value = t;
+      guide.uniforms.uProgress.value = intro;
+      guide.points.visible = guideVisible && intro > 0.002 && intro < 1.02 && morph < .82;
+      hitbox.visible = morph < .82;
+      star.quaternion.copy(camera.quaternion);
+      star.material.opacity = T.MathUtils.smoothstep(intro, .85, 1) * (1 - morph) * (.82 + glow * .18);
+      star.visible = star.material.opacity > .001;
+      star.scale.setScalar(1 + glow * .08);
+      butterflies.forEach(({body, left, right}, i) => {
+        const a = i * 2.39996 + t * (.10 + i * .004);
+        body.position.set(2.3 * Math.cos(a), -1.55 + i * .44 + .28 * Math.sin(a * 2), 1.8 * Math.sin(a));
+        body.rotation.set(.25, -a + .6, .25 * Math.sin(a));
+        body.scale.setScalar(.74 * Math.max(intro, .12) * (1 - .65 * morph));
+        left.rotation.y = .30 + .67 * Math.sin(t * 2.8 + i);
+        right.rotation.y = -left.rotation.y;
+      });
+    },
+  };
 }
