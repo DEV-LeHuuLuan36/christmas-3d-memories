@@ -95,7 +95,13 @@ test('tree hitbox opens real 3D falling photos and uploaded photos', async ({pag
     context.fillRect(0, 0, canvas.width, canvas.height);
     return canvas.toDataURL('image/png').split(',')[1];
   });
-  await page.locator('input[type=file]').setInputFiles({
+  await page.locator('[data-edit]').click();
+  const editor = page.locator('#gift-gallery');
+  const chooserPromise = page.waitForEvent('filechooser');
+  await editor.getByRole('button', {name:'+ Thêm ảnh', exact:true}).click();
+  const chooser = await chooserPromise;
+  expect(chooser.isMultiple()).toBe(true);
+  await chooser.setFiles({
     name: 'uploaded-memory.png',
     mimeType: 'image/png',
     buffer: Buffer.from(png, 'base64'),
@@ -105,6 +111,8 @@ test('tree hitbox opens real 3D falling photos and uploaded photos', async ({pag
   await expect.poll(async () => (await readDebug(page)).isPhotoRainActive, {timeout: 3000}).toBe(true);
   await expect.poll(async () => (await readDebug(page)).fallingPhotos.length, {timeout: 3000}).toBeGreaterThan(0);
 
+  await expect(editor.locator('.album-row')).toHaveCount(beforeUpload + 1);
+  await editor.getByRole('button', {name:'Đóng chỉnh sửa album'}).click();
   const canvasBox = (await scene.boundingBox())!;
   let photo: FallingPhoto | undefined;
   await expect.poll(async () => {
@@ -127,12 +135,7 @@ test('tree hitbox opens real 3D falling photos and uploaded photos', async ({pag
   await expect.poll(async () => (await readDebug(page)).fallingPhotos[beforeUpload].y).toBeLessThan(held-.05);
   expect(errors).toEqual([]);
 
-  const effect = page.locator('[data-effect]');
   await scene.click();
-  await effect.click();
-  await expect(page.locator('.gift-status')).toHaveClass(/is-visible/);
-  await expect(page.locator('.gift-status')).not.toHaveClass(/is-visible/, {timeout: 3500});
-
   if (info.project.name === 'mobile') {
     expect((await readDebug(page)).isPhotoRainActive).toBe(false);
   }
@@ -144,17 +147,15 @@ test('existing controls and lightbox remain usable', async ({page}) => {
   page.on('console', (message) => { if (message.type() === 'error') errors.push(message.text()); });
 
   await page.goto('./');
-  const effect = page.locator('[data-effect]');
   const sound = page.locator('[data-sound]');
-  const upload = page.locator('[data-upload]');
   const edit = page.locator('[data-edit]');
   const hint = page.locator('.scene-hint');
   const actions = page.locator('.gift-actions').first();
 
-  await expect(effect).toBeVisible();
   await expect(sound).toBeVisible();
-  await expect(upload).toBeVisible();
   await expect(edit).toBeVisible();
+  await expect(page.locator('.gift-actions button')).toHaveCount(2);
+  await expect(actions.locator('[data-effect], [data-upload]')).toHaveCount(0);
   await expect(page.getByRole('button', {name: 'Mở album', exact: true})).toHaveCount(0);
   await expect(hint).toContainText('Kéo để xoay');
 
@@ -178,10 +179,6 @@ test('existing controls and lightbox remain usable', async ({page}) => {
   await dialog.click({position:{x:2,y:2}});
   await expect(dialog).not.toBeVisible();
 
-  await effect.click();
-  await expect(effect).toHaveAttribute('aria-pressed', 'false');
-  await effect.click();
-  await expect(effect).toHaveAttribute('aria-pressed', 'true');
   await sound.click();
   await expect(sound).toHaveAttribute('aria-pressed', 'true');
   await sound.click();
@@ -222,13 +219,23 @@ test('upload from tree leads the rain and a long filename stays inside the edito
   await page.goto('./');
   const name = '1795596757292_'.repeat(12);
   const png = await page.evaluate(() => document.createElement('canvas').toDataURL().split(',')[1]);
-  await page.locator('input[type=file]').setInputFiles({name: `${name}.png`, mimeType:'image/png', buffer:Buffer.from(png,'base64')});
-  await expect.poll(async () => (await readDebug(page)).fallingPhotos[8]?.visible, {timeout:2000}).toBe(true);
   await page.locator('[data-edit]').click();
+  const editor = page.locator('#gift-gallery');
+  const chooserPromise = page.waitForEvent('filechooser');
+  await editor.getByRole('button', {name:'+ Thêm ảnh', exact:true}).click();
+  const chooser = await chooserPromise;
+  expect(chooser.isMultiple()).toBe(true);
+  await chooser.setFiles({name: `${name}.png`, mimeType:'image/png', buffer:Buffer.from(png,'base64')});
+  await expect.poll(async () => (await readDebug(page)).fallingPhotos[8]?.visible, {timeout:2000}).toBe(true);
   const panel = page.locator('#gift-gallery');
+  await expect(panel.locator('.album-count')).toHaveText('9 ảnh');
+  await expect(panel.locator('.album-row img')).toHaveCount(9);
+  await expect(panel.getByRole('button', {name:'Xóa', exact:true})).toHaveCount(9);
   const row = panel.locator('.album-row').last();
   await panel.getByRole('button', {name:'Xóa ảnh mẫu'}).click();
   await expect(panel.locator('.album-row')).toHaveCount(1);
+  await expect(panel.locator('.album-count')).toHaveText('1 ảnh');
+  await expect(panel.getByRole('button', {name:'Xóa ảnh mẫu'})).toBeDisabled();
   await expect.poll(async () => (await readDebug(page)).fallingPhotos.length).toBe(1);
   await expect(row.locator('strong')).toHaveText(name);
   expect(await row.locator('strong').evaluate(el => el.scrollWidth > el.clientWidth && getComputedStyle(el).textOverflow === 'ellipsis')).toBe(true);
@@ -240,6 +247,7 @@ test('upload from tree leads the rain and a long filename stays inside the edito
   await expect(row.locator('small')).toHaveText('24/12/2026 · Đêm Giáng sinh');
   await row.getByRole('button', {name:'Xóa'}).click();
   await expect(panel.locator('.album-row')).toHaveCount(0);
+  await expect(panel.locator('.album-count')).toContainText('Album trống');
   await expect.poll(async () => (await readDebug(page)).fallingPhotos.length).toBe(0);
 });
 

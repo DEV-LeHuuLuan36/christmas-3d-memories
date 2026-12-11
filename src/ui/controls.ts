@@ -1,19 +1,15 @@
-import {giftConfig, memories, type MemoryDefinition} from '../config';
+import {giftConfig, type MemoryDefinition} from '../config';
 import {memoryIndex, prepareMemory} from '../gallery/images';
 
 interface GiftActions {
-  replay(): void;
+  readonly entries: readonly MemoryDefinition[];
   activateRain(): void;
-  effects(enabled: boolean): void;
   update(entries: MemoryDefinition[]): void;
   pause(paused: boolean): void;
 }
 export function mountGiftUI(panel: HTMLElement, actions: GiftActions) {
   const controller = new AbortController();
-  const entries = memories.map(item => ({...item}));
-  const demoIds = new Set(memories.map(memory => memory.id));
   let active = 0;
-  let effectsEnabled = true;
   let toastTimer: number | undefined;
 
   const root = document.createElement('div');
@@ -23,11 +19,8 @@ export function mountGiftUI(panel: HTMLElement, actions: GiftActions) {
     <progress max="1" value="0" data-cycle="0" aria-label="Tiến độ thắp sáng cây thông"></progress>
     <p class="gift-status" role="status"></p>
     <div class="gift-actions" aria-label="Điều khiển trải nghiệm">
-      <button type="button" data-effect aria-pressed="true">Hiệu ứng: Bật</button>
       <button type="button" data-sound aria-pressed="false">Nhạc: Tắt</button>
-      <button type="button" data-upload>Thêm ảnh</button>
       <button type="button" data-edit aria-expanded="false" aria-controls="gift-gallery">Chỉnh sửa album</button>
-      <input type="file" accept="image/*" multiple hidden>
     </div>
     <section id="gift-gallery" aria-label="Chỉnh sửa album" hidden>
       <div class="gallery-heading">
@@ -37,8 +30,12 @@ export function mountGiftUI(panel: HTMLElement, actions: GiftActions) {
         </div>
         <button type="button" data-gallery-header-close aria-label="Đóng chỉnh sửa album">Đóng</button>
       </div>
+      <div class="album-tools">
+        <button type="button" data-upload>+ Thêm ảnh</button>
+        <input type="file" accept="image/*" multiple hidden>
+        <button type="button" data-clear-demos>Xóa ảnh mẫu</button>
+      </div>
       <p class="album-count" role="status"></p>
-      <button type="button" data-clear-demos>Xóa ảnh mẫu</button>
       <div data-memories></div>
     </section>
     <dialog class="photo-zoom" aria-label="Ảnh phóng to" tabindex="-1"><img alt=""></dialog>
@@ -46,7 +43,6 @@ export function mountGiftUI(panel: HTMLElement, actions: GiftActions) {
   panel.append(root);
 
   const q = <T extends HTMLElement>(selector: string) => root.querySelector<T>(selector)!;
-  const effect = q<HTMLButtonElement>('[data-effect]');
   const sound = q<HTMLButtonElement>('[data-sound]');
   const upload = q<HTMLButtonElement>('[data-upload]');
   const edit = q<HTMLButtonElement>('[data-edit]');
@@ -74,7 +70,7 @@ export function mountGiftUI(panel: HTMLElement, actions: GiftActions) {
 
   function show(index: number) {
     active = index;
-    const memory = entries[index];
+    const memory = actions.entries[index];
     if (!memory) return;
     image.src = memory.imageUrl;
     image.alt = memory.title;
@@ -96,8 +92,9 @@ export function mountGiftUI(panel: HTMLElement, actions: GiftActions) {
   }
 
   function render() {
+    const entries = actions.entries;
     list.replaceChildren();
-    clearDemos.disabled = !entries.some(memory => demoIds.has(memory.id));
+    clearDemos.disabled = !entries.some(memory => memory.isDefault);
     q('.album-count').textContent = entries.length ? `${entries.length} ảnh` : 'Album trống · Thêm ảnh để bắt đầu.';
     entries.forEach((memory, index) => {
       const row = document.createElement('div');
@@ -130,16 +127,15 @@ export function mountGiftUI(panel: HTMLElement, actions: GiftActions) {
         form.onsubmit = event => {
           event.preventDefault();
           const data = new FormData(form);
-          for (const key of ['title','caption','date'] as const) memory[key] = String(data.get(key)).trim();
-          render();
+          const text = (key: string) => String(data.get(key)).trim();
+          actions.update(actions.entries.map(item => item.id === memory.id
+            ? {...item, title: text('title'), caption: text('caption'), date: text('date')} : item));
         };
         row.replaceWith(form);
         form.querySelector('input')!.focus();
       };
       row.querySelector<HTMLButtonElement>('[data-remove]')!.onclick = () => {
-        entries.splice(index,1);
-        actions.update(entries);
-        render();
+        actions.update(actions.entries.filter(item => item.id !== memory.id));
         if (memory.imageUrl.startsWith('blob:')) URL.revokeObjectURL(memory.imageUrl);
       };
       list.append(row);
@@ -153,23 +149,7 @@ export function mountGiftUI(panel: HTMLElement, actions: GiftActions) {
   function setRainHint(active: boolean) {
     hint.textContent = active ? 'Chạm ảnh để xem lớn · Chạm cây lần nữa để ẩn ảnh' : 'Kéo để xoay · Chạm cây để thả ảnh kỷ niệm';
   }
-  clearDemos.onclick = () => {
-    for (let i = entries.length - 1; i >= 0; i--) {
-      if (demoIds.has(entries[i].id)) entries.splice(i, 1);
-    }
-    actions.update(entries);
-    render();
-  };
-
-  effect.onclick = () => {
-    effectsEnabled = !effectsEnabled;
-    effect.setAttribute('aria-pressed', String(effectsEnabled));
-    effect.textContent = effectsEnabled ? 'Hiệu ứng: Bật' : 'Hiệu ứng: Tắt';
-    actions.effects(effectsEnabled);
-    showStatus(effectsEnabled
-      ? 'Hiệu ứng chuyển động đã bật lại.'
-      : 'Hiệu ứng chuyển động đã tạm dừng.');
-  };
+  clearDemos.onclick = () => actions.update(actions.entries.filter(item => !item.isDefault));
   edit.onclick = () => setEditor(Boolean(gallery.hidden));
   q<HTMLButtonElement>('[data-gallery-header-close]').onclick = () => { setEditor(false); edit.focus(); };
   upload.onclick = () => picker.click();
@@ -181,7 +161,7 @@ export function mountGiftUI(panel: HTMLElement, actions: GiftActions) {
   }
   dialog.onclick = closeZoom;
   dialog.oncancel = event => { event.preventDefault(); closeZoom(); };
-  const move = (offset: number) => show(memoryIndex(active, offset, entries.length));
+  const move = (offset: number) => show(memoryIndex(active, offset, actions.entries.length));
   dialog.onclose = () => {
     zoomAnimation?.cancel();
     zoomAnimation = undefined;
@@ -234,7 +214,8 @@ export function mountGiftUI(panel: HTMLElement, actions: GiftActions) {
           URL.revokeObjectURL(item.imageUrl);
           return;
         }
-        entries.push(item);
+        if (!added) actions.activateRain();
+        actions.update([...actions.entries, item]);
         added++;
       } catch {
         // The batch summary below is intentionally quiet and non-blocking.
@@ -246,12 +227,6 @@ export function mountGiftUI(panel: HTMLElement, actions: GiftActions) {
       added ? `Đã thêm ${added} ảnh trong phiên này.` : '',
       files.length > added ? `Không mở được ${files.length - added} tệp.` : '',
     ].filter(Boolean).join(' '));
-    if (added) {
-      render();
-      setEditor(false);
-      actions.activateRain();
-      actions.update(entries);
-    }
   };
 
   render();
@@ -265,6 +240,7 @@ export function mountGiftUI(panel: HTMLElement, actions: GiftActions) {
     setCycle(cycle: number) {
       progress.dataset.cycle = String(cycle);
     },
+    render,
     setRainHint,
     open,
     dispose() {
@@ -276,7 +252,7 @@ export function mountGiftUI(panel: HTMLElement, actions: GiftActions) {
         audio.removeAttribute('src');
         audio.load();
       }
-      entries
+      actions.entries
         .filter((memory) => memory.imageUrl.startsWith('blob:'))
         .forEach((memory) => URL.revokeObjectURL(memory.imageUrl));
       root.remove();

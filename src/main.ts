@@ -10,16 +10,20 @@ document.querySelector('#greeting')!.textContent = giftConfig.greeting;
 const canvas = document.querySelector<HTMLCanvasElement>('#scene')!;
 const panel = document.querySelector<HTMLElement>('.glass-panel')!;
 let scene: ReturnType<typeof mountExperience>;
+let album = memories;
 const ui = mountGiftUI(panel, {
-  replay: () => scene?.replay(),
+  get entries() { return album; },
   activateRain: () => scene?.setPhotoRain(true),
-  effects: (enabled) => scene?.setEffects(enabled),
-  update: items => scene?.setMemories(items),
+  update(items) {
+    album = items;
+    scene?.setMemories(album);
+    ui.render();
+  },
   pause: paused => scene?.pauseRain(paused),
 });
 scene = mountExperience(
   canvas,
-  memories,
+  album,
   (index) => ui.open(index),
   (active) => ui.setRainHint(active),
   (value) => ui.setProgress(value),

@@ -24,7 +24,7 @@ function makeCard(memory: MemoryDefinition) {
   };
   image.src = memory.imageUrl;
   return {
-    mesh, id: memory.id, angle: 0, radius: 0,
+    mesh, id: memory.id, isDefault: memory.isDefault, angle: 0, radius: 0,
     angularSpeed: random(.22, .32), fallSpeed: 1, swayPhase: random(0, Math.PI * 2),
     dispose() { image.onload = null; mesh.removeFromParent(); material.map?.dispose(); material.dispose(); geometry.dispose(); },
   };
@@ -34,7 +34,7 @@ type Card = ReturnType<typeof makeCard>;
 const treeOuterRadius = 2.05;
 // A conservative bounding radius for the tilted, hovered Polaroid.
 const cardExtent = .42;
-const radiusFor = (i: number) => treeOuterRadius + .6 + ((i * .6180339) % 1) * 1.4;
+const radiusFor = (i: number) => treeOuterRadius + .75 + ((i * .6180339) % 1) * 1.5;
 
 export function photoRain(camera: T.PerspectiveCamera) {
   const root = new T.Group();
@@ -59,12 +59,16 @@ export function photoRain(camera: T.PerspectiveCamera) {
     card.mesh.position.z = Math.sin(card.angle) * r;
   }
   function launch(card: Card, i: number, batchIndex: number) {
-    card.angle = i * 2.3999632;
+    // Start uploads on the near arc so a portrait camera sees them quickly.
+    const facing = Math.atan2(camera.position.z, camera.position.x);
+    card.angle = card.isDefault
+      ? i * 2.3999632
+      : facing + .8 * Math.sin(i * 2.3999632);
     card.radius = radiusFor(i);
     orbit(card);
     card.fallSpeed = .85 + .5 * T.MathUtils.clamp((card.mesh.position.z / card.radius + 1) / 2, 0, 1);
     refreshBounds();
-    card.mesh.position.y = edgeY(frustum.planes[3], card) + ((batchIndex * .754877) % 1) * 2.4;
+    card.mesh.position.y = edgeY(frustum.planes[3], card) + ((batchIndex * .754877) % 1) * 3.2;
   }
   return {
     root,

@@ -8,6 +8,7 @@ export interface GiftConfig {
 export interface MemoryDefinition {
   id: string;
   imageUrl: string;
+  isDefault: boolean;
   title: string;
   caption: string;
   date: string;
@@ -33,6 +34,6 @@ const demoMemories = [
 
 export const memories: MemoryDefinition[] = demoMemories.map(([title, caption, date], index) => {
   const id = `memory-${String(index + 1).padStart(2, '0')}`;
-  return { id, title, caption, date, imageUrl: `${import.meta.env.BASE_URL}photos/${id}.svg` };
+  return { id, isDefault: true, title, caption, date, imageUrl: `${import.meta.env.BASE_URL}photos/${id}.svg` };
 });
 

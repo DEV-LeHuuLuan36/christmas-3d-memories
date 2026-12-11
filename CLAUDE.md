@@ -18,7 +18,7 @@ A static Vite + TypeScript + Three.js Christmas memory gift for GitHub Pages. Ke
 - There is exactly one Christmas tree space. The tree, spiral reveal, four-second glow, snow and butterflies have their own uninterrupted lifecycle. Morph the same tree particles into four spiral galaxy arms over 1.2 seconds with cubic easing; do not replace the scene.
 - A tree tap toggles `isPhotoRainActive` and reverses the particle morph. Polaroids orbit the world-space tree axis at golden-angle offsets while falling; switching off fades them out in 0.6 s. OrbitControls drags do not toggle anything.
 - Pick visible photo meshes before the tree cone. An image-only lightbox pauses only the cards, not the winter scene. Uploads activate rain and launch the new batch above the tree immediately.
-- Keep four toolbar actions: effects, music, upload, editor. Only the hint changes with rain state; there is no return-to-tree action. The editor can remove demo photos without deleting uploads.
+- Keep only music and editor in the bottom toolbar. Uploads belong inside the editor; the editor and scene derive their entries from the session album in `src/main.ts`. Only the hint changes with rain state; there is no return-to-tree action. The editor can remove demo photos without deleting uploads.
 
 ## Visual rules
 

@@ -11,7 +11,7 @@ Với Node 24 và npm: `npm ci` rồi `npm run dev`. Để kiểm tra bản prod
 1. `public/photos/`: đặt ảnh của bạn vào đây. Nên dùng JPEG/WebP đã thu nhỏ cho album lớn.
 2. `src/config.ts`: sửa người nhận, tiêu đề, lời chúc, URL nhạc và danh sách ảnh (tên file, ngày, caption). Dùng `import.meta.env.BASE_URL` cho tài nguyên nội bộ; bỏ `audioUrl` nếu không dùng nhạc.
 
-Ảnh thêm bằng nút **Thêm ảnh** chỉ ở phiên hiện tại, được resize tối đa 1024 px, không gửi lên máy chủ.
+Ảnh thêm trong **Chỉnh sửa album → + Thêm ảnh** chỉ ở phiên hiện tại, được resize tối đa 1024 px, không gửi lên máy chủ.
 
 ## GitHub Pages
 

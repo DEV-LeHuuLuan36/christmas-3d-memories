@@ -172,7 +172,8 @@ progress {
 .album-preview small, .album-count { color:var(--muted); font-size:.72rem; }
 .album-form { display:flex; flex-wrap:wrap; gap:.4rem; padding:.5rem 0; }
 .album-form input { width:100%; min-width:0; padding:.45rem; font:inherit; }
-[data-clear-demos] { margin-bottom:.45rem; padding:.3rem .65rem; }
+.album-tools { display: flex; flex-wrap: wrap; gap: .5rem; }
+.album-tools [data-upload] { background: var(--champagne); color: #1e2630; }
 .photo-zoom {
   position: fixed; inset: 0; margin: 0; width: 100%; height: 100%;
   max-width: none; max-height: none; padding: 0; border: 0; overflow: hidden;

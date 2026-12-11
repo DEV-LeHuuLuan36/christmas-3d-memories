@@ -23,6 +23,7 @@ export async function prepareMemory(file: File): Promise<MemoryDefinition> {
     });
     return {
       id: crypto.randomUUID(),
+      isDefault: false,
       imageUrl: URL.createObjectURL(blob),
       title: file.name.replace(/\.[^.]+$/, '') || 'Kỷ niệm mới',
       caption: 'Ảnh được thêm trong phiên này.',
