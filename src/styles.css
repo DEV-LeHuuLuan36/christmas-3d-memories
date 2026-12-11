@@ -172,7 +172,7 @@ progress {
 .album-preview small, .album-count { color:var(--muted); font-size:.72rem; }
 .album-form { display:flex; flex-wrap:wrap; gap:.4rem; padding:.5rem 0; }
 .album-form input { width:100%; min-width:0; padding:.45rem; font:inherit; }
-[data-tree] { margin-left:.4rem; padding:.3rem .65rem; }
+[data-clear-demos] { margin-bottom:.45rem; padding:.3rem .65rem; }
 dialog {
   position: fixed;
   z-index: 10;

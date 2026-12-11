@@ -12,7 +12,7 @@ const panel = document.querySelector<HTMLElement>('.glass-panel')!;
 let scene: ReturnType<typeof mountExperience>;
 const ui = mountGiftUI(panel, {
   replay: () => scene?.replay(),
-  mode: (open) => scene?.setGallery(open),
+  activateRain: () => scene?.setPhotoRain(true),
   effects: (enabled) => scene?.setEffects(enabled),
   update: items => scene?.setMemories(items),
   pause: paused => scene?.pauseRain(paused),
@@ -21,7 +21,7 @@ scene = mountExperience(
   canvas,
   memories,
   (index) => ui.open(index),
-  (open) => ui.setMode(open),
+  (active) => ui.setRainHint(active),
   (value) => ui.setProgress(value),
   (cycle) => ui.setCycle(cycle),
 );

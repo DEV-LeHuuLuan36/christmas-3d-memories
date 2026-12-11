@@ -8,7 +8,6 @@ export function winterLights() {
   const uniforms = {
     uTime: {value: 0},
     uIntro: {value: 0},
-    uMorph: {value: 0},
     uGlow: {value: 0},
     uPixels: {value: 700},
   };
@@ -16,7 +15,6 @@ export function winterLights() {
   function cloud(snow: boolean) {
     const n = snow ? 240 : 5200;
     const pos: number[] = [];
-    const field: number[] = [];
     const factors: number[] = [];
     const colors: number[] = [];
     const palette = (snow ? ['#e9f0fa', '#ccdee5'] : ['#f3d59b', '#fff1d0', '#ddd5c4', '#aa926d'])
@@ -35,13 +33,12 @@ export function winterLights() {
       pos.push(...(snow
         ? [(rand() - 0.5) * 17, (rand() - 0.5) * 11, (rand() - 0.5) * 11]
         : [Math.cos(angle) * radius, h * 4.8 - 2.4, Math.sin(angle) * radius]));
-      field.push(Math.cos(a) * (2 + rand() * 6), (rand() - 0.5) * 8, Math.sin(a) * (1 + rand() * 5) - 2);
       factors.push(h, k, rand());
       colors.push(...palette[Math.floor(rand() * palette.length)].toArray());
     }
 
     const geometry = new T.BufferGeometry();
-    for (const [key, data] of [['position', pos], ['field', field], ['factor', factors], ['color', colors]] as const) {
+    for (const [key, data] of [['position', pos], ['factor', factors], ['color', colors]] as const) {
       geometry.setAttribute(key, new T.Float32BufferAttribute(data, 3));
     }
     const material = new T.ShaderMaterial({
@@ -52,8 +49,8 @@ export function winterLights() {
       blending: T.AdditiveBlending,
       defines: snow ? {SNOW: 1} : {},
       vertexShader: `
-        attribute vec3 field, factor;
-        uniform float uTime, uIntro, uMorph, uGlow, uPixels;
+        attribute vec3 factor;
+        uniform float uTime, uIntro, uGlow, uPixels;
         varying vec3 tint;
         varying float opacity;
         void main() {
@@ -63,16 +60,15 @@ export function winterLights() {
           #ifdef SNOW
             p.y = mod(p.y + 5.5 - uTime * (.09 + factor.z * .14), 11.) - 5.5;
             p.x += .28 * sin(uTime * .22 + factor.x * 30.);
-            opacity = (.16 + .28 * factor.y) * (1. - .65 * uMorph);
+            opacity = (.16 + .28 * factor.y);
             s = .024 + .022 * factor.z;
           #else
             float grow = smoothstep(factor.x * .84, factor.x * .84 + .16, uIntro);
             float a = (1. - grow) * 3.8 + uTime * .06;
             p.xz = mat2(cos(a), sin(a), -sin(a), cos(a)) * p.xz * (1. + (1. - grow) * .55);
             p.y -= (1. - grow) * .55;
-            p = mix(p, field, .09 * uMorph);
             opacity = grow * (.47 + .52 * factor.z) * (.93 + .07 * sin(factor.x * 82. + uTime))
-              * (1. - uMorph * .51) * (1. + uGlow * .28);
+              * (1. + uGlow * .28);
             s = (.025 + .044 * pow(factor.y, 3.)) * (1. + uGlow * .18);
           #endif
           vec4 eye = modelViewMatrix * vec4(p, 1.);
@@ -214,24 +210,22 @@ export function winterLights() {
       snow.geometry.setDrawRange(0, mobile ? 95 : 240);
       guide.points.geometry.setDrawRange(0, mobile ? 240 : 420);
     },
-    update(t: number, intro: number, morph: number, camera: T.Camera, glow = 0, guideVisible = true) {
+    update(t: number, intro: number, camera: T.Camera, glow = 0, guideVisible = true) {
       uniforms.uTime.value = t;
       uniforms.uIntro.value = intro;
-      uniforms.uMorph.value = morph;
       uniforms.uGlow.value = glow;
       guide.uniforms.uTime.value = t;
       guide.uniforms.uProgress.value = intro;
-      guide.points.visible = guideVisible && intro > 0.002 && intro < 1.02 && morph < .82;
-      hitbox.visible = morph < .82;
+      guide.points.visible = guideVisible && intro > 0.002 && intro < 1.02;
       star.quaternion.copy(camera.quaternion);
-      star.material.opacity = T.MathUtils.smoothstep(intro, .85, 1) * (1 - morph) * (.82 + glow * .18);
+      star.material.opacity = T.MathUtils.smoothstep(intro, .85, 1) * (.82 + glow * .18);
       star.visible = star.material.opacity > .001;
       star.scale.setScalar(1 + glow * .08);
       butterflies.forEach(({body, left, right}, i) => {
         const a = i * 2.39996 + t * (.10 + i * .004);
         body.position.set(2.3 * Math.cos(a), -1.55 + i * .44 + .28 * Math.sin(a * 2), 1.8 * Math.sin(a));
         body.rotation.set(.25, -a + .6, .25 * Math.sin(a));
-        body.scale.setScalar(.74 * Math.max(intro, .12) * (1 - .65 * morph));
+        body.scale.setScalar(.74 * Math.max(intro, .12));
         left.rotation.y = .30 + .67 * Math.sin(t * 2.8 + i);
         right.rotation.y = -left.rotation.y;
       });

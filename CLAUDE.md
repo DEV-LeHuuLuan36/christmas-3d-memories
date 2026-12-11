@@ -13,6 +13,13 @@ A static Vite + TypeScript + Three.js Christmas memory gift for GitHub Pages. Ke
 - `src/main.ts` wires state and the animation loop.
 - `public/photos/` contains demo assets and is the replacement location for real photos.
 
+## Single-scene contract (supersedes earlier morph/gallery designs)
+
+- There is exactly one Christmas tree space. The tree, spiral reveal, four-second glow, snow and butterflies have their own uninterrupted lifecycle. Never replace or morph them into an album scene.
+- A tree tap toggles only `isPhotoRainActive`. Polaroids orbit the world-space tree axis at golden-angle offsets while falling; switching off fades them out in 0.6 s. OrbitControls drags do not toggle anything.
+- Pick visible photo meshes before the tree cone. A lightbox pauses only the cards, not the winter scene. Uploads activate rain and launch the new batch above the tree immediately.
+- Keep four toolbar actions: effects, music, upload, editor. Only the hint changes with rain state; there is no return-to-tree action. The editor can remove demo photos without deleting uploads.
+
 ## Visual rules
 
 - Use deep navy backgrounds, champagne gold, pearl white, and restrained ice/blush accents.

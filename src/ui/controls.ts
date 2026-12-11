@@ -3,7 +3,7 @@ import {memoryIndex, prepareMemory} from '../gallery/images';
 
 interface GiftActions {
   replay(): void;
-  mode(open: boolean): void;
+  activateRain(): void;
   effects(enabled: boolean): void;
   update(entries: MemoryDefinition[]): void;
   pause(paused: boolean): void;
@@ -12,6 +12,7 @@ export function mountGiftUI(panel: HTMLElement, actions: GiftActions) {
   const controller = new AbortController();
   const options = {signal: controller.signal};
   const entries = memories.map(item => ({...item}));
+  const demoIds = new Set(memories.map(memory => memory.id));
   let active = 0;
   let effectsEnabled = true;
   let toastTimer: number | undefined;
@@ -19,7 +20,7 @@ export function mountGiftUI(panel: HTMLElement, actions: GiftActions) {
   const root = document.createElement('div');
   root.className = 'gift-controls';
   root.innerHTML = `
-    <div class="scene-hint"><span role="status"></span> <button type="button" data-tree hidden>Quay lại cây thông</button></div>
+    <div class="scene-hint"><span role="status"></span></div>
     <progress max="1" value="0" data-cycle="0" aria-label="Tiến độ thắp sáng cây thông"></progress>
     <p class="gift-status" role="status"></p>
     <div class="gift-actions" aria-label="Điều khiển trải nghiệm">
@@ -38,11 +39,11 @@ export function mountGiftUI(panel: HTMLElement, actions: GiftActions) {
         <button type="button" data-gallery-header-close aria-label="Đóng chỉnh sửa album">Đóng</button>
       </div>
       <p class="album-count" role="status"></p>
+      <button type="button" data-clear-demos>Xóa ảnh mẫu</button>
       <div data-memories></div>
     </section>
     <dialog aria-labelledby="memory-title" aria-describedby="memory-caption">
       <div class="lightbox-actions">
-        <button type="button" data-gallery-close aria-label="Đóng album và trở về cây">Đóng album</button>
         <button type="button" data-close>Đóng ảnh</button>
       </div>
       <div class="memory-image"><img alt=""><span hidden>Không tải được ảnh.</span></div>
@@ -69,7 +70,7 @@ export function mountGiftUI(panel: HTMLElement, actions: GiftActions) {
   const progress = q<HTMLProgressElement>('progress');
   const status = q<HTMLElement>('.gift-status');
   const hint = q<HTMLElement>('.scene-hint span');
-  const tree = q<HTMLButtonElement>('[data-tree]');
+  const clearDemos = q<HTMLButtonElement>('[data-clear-demos]');
   const picker = q<HTMLInputElement>('input');
   let opener: HTMLElement = edit;
 
@@ -106,6 +107,7 @@ export function mountGiftUI(panel: HTMLElement, actions: GiftActions) {
 
   function render() {
     list.replaceChildren();
+    clearDemos.disabled = !entries.some(memory => demoIds.has(memory.id));
     q('.album-count').textContent = entries.length ? `${entries.length} ảnh` : 'Album trống · Thêm ảnh để bắt đầu.';
     entries.forEach((memory, index) => {
       const row = document.createElement('div');
@@ -158,11 +160,16 @@ export function mountGiftUI(panel: HTMLElement, actions: GiftActions) {
     gallery.hidden = !open;
     edit.setAttribute('aria-expanded',String(open));
   }
-  function setMode(raining: boolean) {
-    tree.hidden = !raining;
-    if (!raining) setEditor(false);
-    hint.textContent = raining ? 'Chạm ảnh để xem.' : 'Kéo để xoay · Chạm cây để mở album';
+  function setRainHint(active: boolean) {
+    hint.textContent = active ? 'Chạm ảnh để xem lớn · Chạm cây lần nữa để ẩn ảnh' : 'Kéo để xoay · Chạm cây để thả ảnh kỷ niệm';
   }
+  clearDemos.onclick = () => {
+    for (let i = entries.length - 1; i >= 0; i--) {
+      if (demoIds.has(entries[i].id)) entries.splice(i, 1);
+    }
+    actions.update(entries);
+    render();
+  };
 
   effect.onclick = () => {
     effectsEnabled = !effectsEnabled;
@@ -174,14 +181,7 @@ export function mountGiftUI(panel: HTMLElement, actions: GiftActions) {
       : 'Hiệu ứng chuyển động đã tạm dừng.');
   };
   edit.onclick = () => setEditor(Boolean(gallery.hidden));
-  const closeGallery = () => {
-    if (dialog.open) dialog.close();
-    setMode(false);
-    actions.mode(false);
-  };
-  tree.onclick = closeGallery;
   q<HTMLButtonElement>('[data-gallery-header-close]').onclick = () => { setEditor(false); edit.focus(); };
-  q<HTMLButtonElement>('[data-gallery-close]').onclick = closeGallery;
   upload.onclick = () => picker.click();
   q<HTMLButtonElement>('[data-close]').onclick = () => dialog.close();
   const move = (offset: number) => show(memoryIndex(active, offset, entries.length));
@@ -252,7 +252,7 @@ export function mountGiftUI(panel: HTMLElement, actions: GiftActions) {
     if (added) {
       render();
       setEditor(false);
-      actions.mode(true);
+      actions.activateRain();
       actions.update(entries);
     }
   };
@@ -263,7 +263,7 @@ export function mountGiftUI(panel: HTMLElement, actions: GiftActions) {
   }, options);
 
   render();
-  setMode(false);
+  setRainHint(false);
 
   return {
     setProgress(value: number) {
@@ -273,7 +273,7 @@ export function mountGiftUI(panel: HTMLElement, actions: GiftActions) {
     setCycle(cycle: number) {
       progress.dataset.cycle = String(cycle);
     },
-    setMode,
+    setRainHint,
     open,
     dispose() {
       controller.abort();

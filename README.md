@@ -1,6 +1,6 @@
 # Ký ức Giáng sinh
 
-Thiệp mùa đông tương tác bằng Three.js, TypeScript và Vite. Kéo để xoay cây, chạm vào cây để mở các bản in kỷ niệm. Chạm một khung để xem ảnh gốc cùng lời ghi. Nhạc chuông nhẹ được tạo riêng cho demo, chỉ phát khi bật.
+Thiệp mùa đông tương tác bằng Three.js, TypeScript và Vite. Kéo để xoay cây, chạm cây để thả các khung ảnh bay xoắn quanh tán. Chạm cây lần nữa để ảnh mờ đi; cây, tuyết và bướm vẫn tiếp tục. Chạm một khung để xem ảnh gốc cùng lời ghi. Nhạc chuông nhẹ được tạo riêng cho demo, chỉ phát khi bật.
 
 ## Chạy thử
 
