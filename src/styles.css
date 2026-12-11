@@ -173,31 +173,17 @@ progress {
 .album-form { display:flex; flex-wrap:wrap; gap:.4rem; padding:.5rem 0; }
 .album-form input { width:100%; min-width:0; padding:.45rem; font:inherit; }
 [data-clear-demos] { margin-bottom:.45rem; padding:.3rem .65rem; }
-dialog {
-  position: fixed;
-  z-index: 10;
-  top: 50%;
-  left: 50%;
-  margin: 0;
-  transform: translate(-50%, -50%);
-  width: min(34rem, calc(100vw - 2rem));
-  padding: 1rem;
-  border: 1px solid rgb(243 213 155 / 35%);
-  border-radius: 1rem;
-  color: var(--pearl);
-  background: #0b1424;
-  box-shadow: 0 2rem 7rem rgb(0 0 0 / 72%);
+.photo-zoom {
+  position: fixed; inset: 0; margin: 0; width: 100%; height: 100%;
+  max-width: none; max-height: none; padding: 0; border: 0; overflow: hidden;
+  background: transparent; cursor: zoom-out; pointer-events: auto;
 }
-dialog { max-height: 90svh; overflow-y: auto; overflow-wrap: anywhere; }
-dialog::backdrop { background: rgb(2 5 11 / 74%); backdrop-filter: blur(5px); }
-.lightbox-actions { display: flex; justify-content: flex-end; gap: .45rem; }
-.memory-image { display: grid; min-height: 12rem; margin: .5rem 0 1rem; place-items: center; background: #172238; }
-.memory-image img { display: block; max-width: 100%; max-height: 56vh; object-fit: contain; }
-.memory-image span { padding: 2rem; color: #efc4c4; }
-.memory-date { margin: 0; color: var(--champagne); font-size: .75rem; }
-dialog h2 { margin: .25rem 0; color: var(--warm); font: 400 1.7rem/1.1 "Iowan Old Style", Georgia, serif; }
-dialog p { line-height: 1.45; }
-dialog > .gift-actions { display: flex; width: 100%; margin-top: 1rem; border: 0; box-shadow: none; }
+.photo-zoom[open] { display: grid; place-items: center; }
+.photo-zoom::backdrop { background: rgba(4, 9, 18, .78); backdrop-filter: blur(8px); }
+.photo-zoom img {
+  display: block; max-width: 90vw; max-height: 88vh; object-fit: contain;
+  border-radius: 10px; box-shadow: 0 24px 64px rgba(0, 0, 0, .65);
+}
 [hidden] { display: none !important; }
 
 @media (max-width: 650px) {

@@ -14,6 +14,7 @@ type DebugSnapshot = {
   buildProgress: number;
   cycleCount: number;
   isPhotoRainActive: boolean;
+  morphFactor: number;
   treeId: string; treeVisible: boolean; treeReveal: number;
   photoCount: number;
   fallingPhotos: FallingPhoto[];
@@ -27,6 +28,7 @@ async function readDebug(page: Page): Promise<DebugSnapshot> {
       buildProgress: debug.buildProgress,
       cycleCount: debug.cycleCount,
       isPhotoRainActive: debug.isPhotoRainActive,
+      morphFactor: debug.morphFactor,
       treeId: debug.treeId, treeVisible: debug.treeVisible, treeReveal: debug.treeReveal,
       photoCount: debug.photoCount,
       fallingPhotos: debug.fallingPhotos.map((photo) => ({...photo})),
@@ -112,12 +114,16 @@ test('tree hitbox opens real 3D falling photos and uploaded photos', async ({pag
   }, {timeout: 6000}).toBeTruthy();
   await page.mouse.click(photo!.screenX!, photo!.screenY!);
   await expect(page.locator('dialog')).toBeVisible();
-  await expect(page.locator('#memory-title')).toHaveText('uploaded-memory');
+  const zoom = page.locator('dialog');
+  expect(await zoom.locator('*').evaluateAll(nodes => nodes.map(node => node.tagName))).toEqual(['IMG']);
+  await expect(zoom.locator('img')).toHaveAttribute('alt','uploaded-memory');
+  await expect(zoom).toHaveCSS('overflow','hidden');
+  expect(await zoom.evaluate(el => el.scrollHeight <= el.clientHeight && el.scrollWidth <= el.clientWidth)).toBe(true);
   expect((await readDebug(page)).isPhotoRainActive).toBe(true);
   const held = (await readDebug(page)).fallingPhotos[beforeUpload].y;
   await page.waitForTimeout(400);
   expect((await readDebug(page)).fallingPhotos[beforeUpload].y).toBe(held);
-  await page.locator('[data-close]').click();
+  await page.locator('dialog img').click();
   await expect.poll(async () => (await readDebug(page)).fallingPhotos[beforeUpload].y).toBeLessThan(held-.05);
   expect(errors).toEqual([]);
 
@@ -164,9 +170,13 @@ test('existing controls and lightbox remain usable', async ({page}) => {
   const dialog = page.locator('dialog');
   await expect(dialog).toBeVisible();
   await expect(dialog.locator('img')).toHaveJSProperty('naturalWidth', 600);
-  await page.locator('[data-prev]').click();
-  await expect(dialog.locator('h2')).toHaveText('Sáng hôm sau');
-  await page.locator('[data-close]').click();
+  await page.keyboard.press('ArrowLeft');
+  await expect(dialog.locator('img')).toHaveAttribute('alt', 'Sáng hôm sau');
+  await page.keyboard.press('Escape');
+  await expect(dialog).not.toBeVisible();
+  await buttons.first().click();
+  await dialog.click({position:{x:2,y:2}});
+  await expect(dialog).not.toBeVisible();
 
   await effect.click();
   await expect(effect).toHaveAttribute('aria-pressed', 'false');
@@ -183,8 +193,11 @@ test('rain crosses the bottom and falls again from above', async ({page}) => {
   await page.goto('./');
   await page.locator('#scene').click();
   const firstY = async () => (await readDebug(page)).fallingPhotos[0]?.y;
+  const initialY = await firstY();
+  await page.waitForTimeout(1500);
+  expect(initialY - await firstY()).toBeGreaterThan(1.1);
   await expect.poll(firstY, {timeout: 30000}).toBeLessThan(-1);
-  await expect.poll(firstY, {timeout: 15000}).toBeGreaterThan(1);
+  await expect.poll(firstY, {timeout: 35000}).toBeGreaterThan(1);
   const top = await firstY();
   await expect.poll(firstY).toBeLessThan(top - .15);
   await page.locator('#scene').click();
@@ -236,7 +249,12 @@ test('tree toggles a world-space spiral without interrupting its reveal', async 
   const hint = page.locator('.scene-hint');
   await expect(hint).toHaveText('Kéo để xoay · Chạm cây để thả ảnh kỷ niệm');
   const before = await readDebug(page);
+  const factor = async () => (await readDebug(page)).morphFactor;
+  const midTransition = async () => { const v = await factor(); return v > .05 && v < .95; };
+  expect(before.morphFactor).toBe(0);
   await tree.click();
+  await expect.poll(midTransition, {intervals:[50]}).toBe(true);
+  await expect.poll(factor, {timeout:2000}).toBe(1);
   await expect(hint).toHaveText('Chạm ảnh để xem lớn · Chạm cây lần nữa để ẩn ảnh');
   const start = await readDebug(page);
   expect(start.isPhotoRainActive).toBe(true);
@@ -253,6 +271,8 @@ test('tree toggles a world-space spiral without interrupting its reveal', async 
     expect(Math.hypot(photo.x, photo.z)).toBeGreaterThan(2.6);
   }
   await tree.click();
+  await expect.poll(midTransition, {intervals:[50]}).toBe(true);
+  await expect.poll(factor, {timeout:2000}).toBe(0);
   expect((await readDebug(page)).isPhotoRainActive).toBe(false);
   await expect.poll(async () => (await readDebug(page)).fallingPhotos[0].opacity).toBeLessThan(.98);
   await expect.poll(async () => (await readDebug(page)).fallingPhotos.every(p => !p.visible && p.opacity === 0)).toBe(true);

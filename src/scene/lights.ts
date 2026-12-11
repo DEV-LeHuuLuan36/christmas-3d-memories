@@ -7,6 +7,7 @@ export function winterLights() {
   const root = new T.Group();
   const uniforms = {
     uTime: {value: 0},
+    morphFactor: {value: 0},
     uIntro: {value: 0},
     uGlow: {value: 0},
     uPixels: {value: 700},
@@ -41,6 +42,18 @@ export function winterLights() {
     for (const [key, data] of [['position', pos], ['factor', factors], ['color', colors]] as const) {
       geometry.setAttribute(key, new T.Float32BufferAttribute(data, 3));
     }
+    if (!snow) {
+      // Correlate radius with tree height so adjacent particles unfold in ribbons.
+      const galaxy: number[] = [];
+      for (let i = 0; i < n; i++) {
+        const [h, k, noise] = factors.slice(3*i, 3*i + 3);
+        const r = .18 + 3.1 * Math.sqrt(1 - h);
+        const theta = (i % 4) * Math.PI / 2 + 1.6 * r + (k + noise - 1) * .60;
+        const x = r * Math.cos(theta), z = r * Math.sin(theta);
+        galaxy.push(x, .7 - .11*r*r + .34*z + (noise - .5)*.36, z);
+      }
+      geometry.setAttribute('morphPos', new T.Float32BufferAttribute(galaxy, 3));
+    }
     const material = new T.ShaderMaterial({
       uniforms,
       vertexColors: true,
@@ -50,6 +63,10 @@ export function winterLights() {
       defines: snow ? {SNOW: 1} : {},
       vertexShader: `
         attribute vec3 factor;
+        #ifndef SNOW
+          attribute vec3 morphPos;
+          uniform float morphFactor;
+        #endif
         uniform float uTime, uIntro, uGlow, uPixels;
         varying vec3 tint;
         varying float opacity;
@@ -67,7 +84,8 @@ export function winterLights() {
             float a = (1. - grow) * 3.8 + uTime * .06;
             p.xz = mat2(cos(a), sin(a), -sin(a), cos(a)) * p.xz * (1. + (1. - grow) * .55);
             p.y -= (1. - grow) * .55;
-            opacity = grow * (.47 + .52 * factor.z) * (.93 + .07 * sin(factor.x * 82. + uTime))
+            p = mix(p, morphPos, morphFactor);
+            opacity = mix(grow, .78, morphFactor) * (.47 + .52 * factor.z) * (.93 + .07 * sin(factor.x * 82. + uTime))
               * (1. + uGlow * .28);
             s = (.025 + .044 * pow(factor.y, 3.)) * (1. + uGlow * .18);
           #endif
@@ -110,7 +128,7 @@ export function winterLights() {
     geometry.setAttribute('position', new T.Float32BufferAttribute(positions, 3));
     geometry.setAttribute('factor', new T.Float32BufferAttribute(progress, 3));
     geometry.setAttribute('color', new T.Float32BufferAttribute(colors, 3));
-    const guideUniforms = {uTime: {value: 0}, uProgress: {value: 0}, uPixels: {value: 700}};
+    const guideUniforms = {uTime: {value: 0}, uProgress: {value: 0}, uTreeWeight: {value: 1}, uPixels: {value: 700}};
     const material = new T.ShaderMaterial({
       uniforms: guideUniforms,
       vertexColors: true,
@@ -119,14 +137,14 @@ export function winterLights() {
       blending: T.AdditiveBlending,
       vertexShader: `
         attribute vec3 factor;
-        uniform float uTime, uProgress, uPixels;
+        uniform float uTime, uProgress, uPixels, uTreeWeight;
         varying vec3 tint;
         varying float opacity;
         void main() {
           tint = color;
           float reveal = smoothstep(factor.x - .035, factor.x + .035, uProgress);
           float pulse = .76 + .24 * sin(uTime * 4. + factor.y * 18.);
-          opacity = reveal * (.58 + .35 * pulse);
+          opacity = uTreeWeight * reveal * (.58 + .35 * pulse);
           vec3 p = position;
           float a = uTime * .18;
           p.xz = mat2(cos(a), sin(a), -sin(a), cos(a)) * p.xz;
@@ -210,15 +228,17 @@ export function winterLights() {
       snow.geometry.setDrawRange(0, mobile ? 95 : 240);
       guide.points.geometry.setDrawRange(0, mobile ? 240 : 420);
     },
-    update(t: number, intro: number, camera: T.Camera, glow = 0, guideVisible = true) {
+    update(t: number, intro: number, camera: T.Camera, morph: number, glow = 0, guideVisible = true) {
+      uniforms.morphFactor.value = morph;
       uniforms.uTime.value = t;
       uniforms.uIntro.value = intro;
       uniforms.uGlow.value = glow;
+      guide.uniforms.uTreeWeight.value = 1 - morph;
       guide.uniforms.uTime.value = t;
       guide.uniforms.uProgress.value = intro;
       guide.points.visible = guideVisible && intro > 0.002 && intro < 1.02;
       star.quaternion.copy(camera.quaternion);
-      star.material.opacity = T.MathUtils.smoothstep(intro, .85, 1) * (.82 + glow * .18);
+      star.material.opacity = (1 - morph) * T.MathUtils.smoothstep(intro, .85, 1) * (.82 + glow * .18);
       star.visible = star.material.opacity > .001;
       star.scale.setScalar(1 + glow * .08);
       butterflies.forEach(({body, left, right}, i) => {

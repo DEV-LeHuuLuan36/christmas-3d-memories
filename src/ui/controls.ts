@@ -10,7 +10,6 @@ interface GiftActions {
 }
 export function mountGiftUI(panel: HTMLElement, actions: GiftActions) {
   const controller = new AbortController();
-  const options = {signal: controller.signal};
   const entries = memories.map(item => ({...item}));
   const demoIds = new Set(memories.map(memory => memory.id));
   let active = 0;
@@ -42,19 +41,7 @@ export function mountGiftUI(panel: HTMLElement, actions: GiftActions) {
       <button type="button" data-clear-demos>Xóa ảnh mẫu</button>
       <div data-memories></div>
     </section>
-    <dialog aria-labelledby="memory-title" aria-describedby="memory-caption">
-      <div class="lightbox-actions">
-        <button type="button" data-close>Đóng ảnh</button>
-      </div>
-      <div class="memory-image"><img alt=""><span hidden>Không tải được ảnh.</span></div>
-      <p class="memory-date"></p>
-      <h2 id="memory-title"></h2>
-      <p id="memory-caption"></p>
-      <div class="gift-actions">
-        <button type="button" data-prev>Ảnh trước</button>
-        <button type="button" data-next>Ảnh sau</button>
-      </div>
-    </dialog>
+    <dialog class="photo-zoom" aria-label="Ảnh phóng to" tabindex="-1"><img alt=""></dialog>
   `;
   panel.append(root);
 
@@ -66,7 +53,7 @@ export function mountGiftUI(panel: HTMLElement, actions: GiftActions) {
   const gallery = q<HTMLElement>('#gift-gallery');
   const list = q<HTMLElement>('[data-memories]');
   const dialog = q<HTMLDialogElement>('dialog');
-  const image = q<HTMLImageElement>('.memory-image img');
+  const image = q<HTMLImageElement>('.photo-zoom img');
   const progress = q<HTMLProgressElement>('progress');
   const status = q<HTMLElement>('.gift-status');
   const hint = q<HTMLElement>('.scene-hint span');
@@ -89,20 +76,23 @@ export function mountGiftUI(panel: HTMLElement, actions: GiftActions) {
     active = index;
     const memory = entries[index];
     if (!memory) return;
-    image.hidden = false;
-    q('.memory-image span').hidden = true;
     image.src = memory.imageUrl;
     image.alt = memory.title;
-    q('.memory-date').textContent = memory.date;
-    q('#memory-title').textContent = memory.title;
-    q('#memory-caption').textContent = memory.caption;
   }
 
+  let zoomAnimation: Animation | undefined;
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
   function open(index: number, source: HTMLElement = edit) {
     opener = source;
     show(index);
     actions.pause(true);
-    if (!dialog.open) dialog.showModal();
+    if (dialog.open) return;
+    dialog.showModal();
+    if (!reducedMotion.matches) {
+      zoomAnimation = image.animate([
+        {transform: 'scale(.65)', opacity: 0}, {transform: 'scale(1)', opacity: 1},
+      ], {duration: 320, easing: 'cubic-bezier(.16, 1, .3, 1)', fill: 'both'});
+    }
   }
 
   function render() {
@@ -183,11 +173,18 @@ export function mountGiftUI(panel: HTMLElement, actions: GiftActions) {
   edit.onclick = () => setEditor(Boolean(gallery.hidden));
   q<HTMLButtonElement>('[data-gallery-header-close]').onclick = () => { setEditor(false); edit.focus(); };
   upload.onclick = () => picker.click();
-  q<HTMLButtonElement>('[data-close]').onclick = () => dialog.close();
+  function closeZoom() {
+    if (!zoomAnimation || reducedMotion.matches) { dialog.close(); return; }
+    if (zoomAnimation.playbackRate < 0) return;
+    zoomAnimation.onfinish = () => dialog.close();
+    zoomAnimation.reverse();
+  }
+  dialog.onclick = closeZoom;
+  dialog.oncancel = event => { event.preventDefault(); closeZoom(); };
   const move = (offset: number) => show(memoryIndex(active, offset, entries.length));
-  q<HTMLButtonElement>('[data-prev]').onclick = () => move(-1);
-  q<HTMLButtonElement>('[data-next]').onclick = () => move(1);
   dialog.onclose = () => {
+    zoomAnimation?.cancel();
+    zoomAnimation = undefined;
     actions.pause(false);
     opener.focus();
   };
@@ -257,11 +254,6 @@ export function mountGiftUI(panel: HTMLElement, actions: GiftActions) {
     }
   };
 
-  image.addEventListener('error', () => {
-    image.hidden = true;
-    q('.memory-image span').hidden = false;
-  }, options);
-
   render();
   setRainHint(false);
 
@@ -277,6 +269,7 @@ export function mountGiftUI(panel: HTMLElement, actions: GiftActions) {
     open,
     dispose() {
       controller.abort();
+      zoomAnimation?.cancel();
       window.clearTimeout(toastTimer);
       if (audio) {
         audio.pause();

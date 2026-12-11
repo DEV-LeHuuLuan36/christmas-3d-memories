@@ -11,7 +11,7 @@ type DebugState = {
   cycleCount: number;
   isPhotoRainActive: boolean;
   treeVisible: boolean; treeId: string; treeReveal: number;
-  photoCount: number;
+  photoCount: number; morphFactor: number;
   fallingPhotos: ReturnType<ReturnType<typeof photoRain>['getDebugPhotos']>;
 };
 
@@ -86,6 +86,7 @@ export function mountExperience(
   let cycleStart = performance.now();
   let currentCycle = 0;
   let motionEnabled = true;
+  let morphProgress = 0;
   let isPhotoRainActive = false;
   let memoryCount = initial.length;
   let currentPhase: IntroPhase = reduced ? 'paused' : 'build';
@@ -104,6 +105,7 @@ export function mountExperience(
       treeVisible: lights.tree.visible && lights.root.parent === scene,
       treeReveal: lights.tree.material.uniforms.uIntro.value,
       photoCount: memoryCount,
+      morphFactor: lights.tree.material.uniforms.morphFactor.value,
       get fallingPhotos() { return sheet.getDebugPhotos(canvas.getBoundingClientRect()); },
     };
   };
@@ -164,6 +166,7 @@ export function mountExperience(
     const width = canvas.clientWidth;
     const height = canvas.clientHeight;
     if (!width || !height) return;
+    camera.updateMatrixWorld();
     camera.aspect = width / height;
     camera.fov = T.MathUtils.radToDeg(
       2 * Math.atan(
@@ -219,7 +222,12 @@ export function mountExperience(
     const dt = Math.min(.15,Math.max(0,(now-last)/1000));
     last = now;
     controls.update();
-    lights.update(time, intro, camera, glow, currentPhase !== 'glow');
+    camera.updateMatrixWorld();
+    const direction = isPhotoRainActive ? 1 : -1;
+    morphProgress = reduced || !motionEnabled ? Number(isPhotoRainActive)
+      : T.MathUtils.clamp(morphProgress + direction * dt / 1.2, 0, 1);
+    const morph = morphProgress < .5 ? 4 * morphProgress ** 3 : 1 - 4 * (1 - morphProgress) ** 3;
+    lights.update(time, intro, camera, morph, glow, currentPhase !== 'glow');
     sheet.update(dt, isPhotoRainActive, reduced || !motionEnabled, rainPaused);
     updateDebug();
     renderer.render(scene, camera);

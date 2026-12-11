@@ -25,14 +25,15 @@ function makeCard(memory: MemoryDefinition) {
   image.src = memory.imageUrl;
   return {
     mesh, id: memory.id, angle: 0, radius: 0,
-    angularSpeed: random(.22, .32), fallSpeed: random(.38, .58),
+    angularSpeed: random(.22, .32), fallSpeed: 1, swayPhase: random(0, Math.PI * 2),
     dispose() { image.onload = null; mesh.removeFromParent(); material.map?.dispose(); material.dispose(); geometry.dispose(); },
   };
 }
 
 type Card = ReturnType<typeof makeCard>;
 const treeOuterRadius = 2.05;
-const topY = 2.85, bottomY = -3.65;
+// A conservative bounding radius for the tilted, hovered Polaroid.
+const cardExtent = .42;
 const radiusFor = (i: number) => treeOuterRadius + .6 + ((i * .6180339) % 1) * 1.4;
 
 export function photoRain(camera: T.PerspectiveCamera) {
@@ -42,10 +43,28 @@ export function photoRain(camera: T.PerspectiveCamera) {
   let hover: number | undefined;
   let alpha = 0;
 
+  const frustum = new T.Frustum();
+  const viewProjection = new T.Matrix4();
+  function refreshBounds() {
+    frustum.setFromProjectionMatrix(viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+  }
+  // Solve the camera's top/bottom plane equation along the world vertical.
+  function edgeY(plane: T.Plane, card: Card) {
+    const {x, z} = card.mesh.position;
+    return (-cardExtent - plane.constant - plane.normal.x*x - plane.normal.z*z) / plane.normal.y;
+  }
+  function orbit(card: Card) {
+    const r = card.radius + .045 * Math.sin(card.swayPhase + 3*card.angle);
+    card.mesh.position.x = Math.cos(card.angle) * r;
+    card.mesh.position.z = Math.sin(card.angle) * r;
+  }
   function launch(card: Card, i: number, batchIndex: number) {
     card.angle = i * 2.3999632;
     card.radius = radiusFor(i);
-    card.mesh.position.y = topY + ((batchIndex * .754877) % 1) * 2.4;
+    orbit(card);
+    card.fallSpeed = .85 + .5 * T.MathUtils.clamp((card.mesh.position.z / card.radius + 1) / 2, 0, 1);
+    refreshBounds();
+    card.mesh.position.y = edgeY(frustum.planes[3], card) + ((batchIndex * .754877) % 1) * 2.4;
   }
   return {
     root,
@@ -72,26 +91,26 @@ export function photoRain(camera: T.PerspectiveCamera) {
       if (!active && !root.visible) return;
       alpha = active ? 1 : Math.max(0, alpha - dt / .6);
       root.visible = alpha > 0;
+      refreshBounds();
       cards.forEach((card, i) => {
         const mesh = card.mesh;
         const step = paused || still ? 0 : dt * (hover === i ? .08 : 1);
         card.angle += card.angularSpeed * step;
         mesh.position.y -= card.fallSpeed * step;
-        if (mesh.position.y < bottomY) {
-          mesh.position.y = topY + random(.3, 1.5);
-          card.radius = T.MathUtils.clamp(card.radius + random(-.18, .18), treeOuterRadius + .6, treeOuterRadius + 2);
+        orbit(card);
+        if (mesh.position.y < edgeY(frustum.planes[2], card)) {
+          card.angle += random(.6, Math.PI);
+          orbit(card);
+          mesh.position.y = edgeY(frustum.planes[3], card) + random(.4, 2);
         }
-        if (still && !paused && mesh.position.y >= topY - .01) mesh.position.y = 1.9 - ((i * .754877) % 1) * 3.8;
-        mesh.position.x = Math.cos(card.angle) * card.radius;
-        mesh.position.z = Math.sin(card.angle) * card.radius;
+        if (still && !paused && mesh.position.y >= edgeY(frustum.planes[3], card) - .01) {
+          mesh.position.y = 1.9 - ((i * .754877) % 1) * 3.8;
+        }
         mesh.lookAt(camera.position);
         mesh.rotateZ(.08 * Math.sin(2 * card.angle));
         const size = .46 * (hover === i ? 1.12 : 1);
         mesh.scale.set(size, size * 280/256, 1);
-        // Feather the wrap edges so a distant card doesn't pop out while in view.
-        const edge = T.MathUtils.smoothstep(mesh.position.y, bottomY, bottomY + .4)
-          * (1 - T.MathUtils.smoothstep(mesh.position.y, topY + .1, topY + .7));
-        mesh.material.opacity = alpha * edge * (.6 + .4 * T.MathUtils.smoothstep(mesh.position.z, -.15, .15));
+        mesh.material.opacity = alpha * (.6 + .4 * T.MathUtils.smoothstep(mesh.position.z, -.15, .15));
       });
     },
     getDebugPhotos(viewport: DOMRect) {
