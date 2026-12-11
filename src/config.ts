@@ -1,3 +1,9 @@
+export const SHARE_CONFIG = {
+  cloudinaryCloudName: 'ftdv3vzk',
+  cloudinaryUploadPreset: 'christmas_gift',
+  maxPhotos: 20,
+} as const;
+
 export interface GiftConfig {
   title: string;
   recipient: string;
@@ -9,6 +15,7 @@ export interface MemoryDefinition {
   id: string;
   imageUrl: string;
   isDefault: boolean;
+  cloudinaryId?: string;
   title: string;
   caption: string;
   date: string;

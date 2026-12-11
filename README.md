@@ -13,8 +13,8 @@ Với Node 24 và npm: `npm ci` rồi `npm run dev`. Để kiểm tra bản prod
 
 Nhấn bút chì bên dòng **Gửi**, nhập tên rồi nhấn Enter hoặc ✓. Sao chép địa chỉ có `?to=` để chia sẻ đúng người nhận. Tên trong liên kết được ưu tiên hơn tên lưu trên máy.
 
-Ảnh thêm trong **Chỉnh sửa album → + Thêm ảnh** chỉ ở phiên hiện tại, được resize tối đa 1024 px, không gửi lên máy chủ.
+Album chứa tối đa 20 ảnh, tính cả ảnh mẫu. Ảnh chọn từ máy được thu nhỏ trong trình duyệt và chưa rời khỏi thiết bị. Chỉ khi bấm **Chia sẻ link** (trong album hoặc cạnh tên người nhận), ứng dụng mới tải ảnh riêng lên Cloudinary và gửi URL cho TinyURL. Nếu không rút gọn được, link gốc vẫn dùng được. Ai có link đều xem được ảnh được tặng; xóa ảnh khỏi album không xóa bản đã chia sẻ trên Cloudinary. Không mở link quà thì trang chỉ hiện bộ ảnh mặc định.
 
 ## GitHub Pages
 
-Repo được bàn giao private. Không có trigger deploy khi push. Sau quyết định **public & deploy**, chuyển public, chọn GitHub Actions làm nguồn Pages rồi chạy thủ công workflow **Publish Pages** trên `main`. Vite tự lấy tên repo từ `GITHUB_REPOSITORY` để tạo base URL khi build trong Actions.
+Vite dùng base `/christmas-3d-memories/`. Workflow **Publish Pages** triển khai bản build trên `main` bằng GitHub Actions. Cấu hình unsigned preset trong `src/config.ts`; không đặt API secret trong mã frontend.

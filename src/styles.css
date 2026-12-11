@@ -201,3 +201,7 @@ progress {
   .gift-status { bottom: calc(4.9rem + env(safe-area-inset-bottom)); }
   #gift-gallery { right: .75rem; bottom: calc(5.3rem + env(safe-area-inset-bottom));  }
 }
+.share-result { margin: .6rem 0; color: var(--champagne); font-size: .8rem; }
+.share-result p { margin: .35rem 0; }
+[data-share-output]:not([hidden]) { display:flex; gap:.4rem; }
+[data-share-output] input { flex:1; min-width:0; color:var(--pearl); background:var(--mist); border:1px solid #766d58; border-radius:.4rem; padding:.45rem; }

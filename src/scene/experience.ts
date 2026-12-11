@@ -40,6 +40,7 @@ export function mountExperience(
   onPhotosChange: (active: boolean, mode: PhotoEffectMode) => void,
   onProgress: (value: number) => void,
   onCycle: (cycle: number) => void,
+  initialMode: PhotoEffectMode,
 ): SceneExperience | undefined {
   let renderer: T.WebGLRenderer;
   try {
@@ -60,8 +61,6 @@ export function mountExperience(
   const controls = new OrbitControls(camera, canvas);
   controls.enableDamping = true;
   controls.enablePan = false;
-  controls.minDistance = 6;
-  controls.maxDistance = 12;
   controls.minPolarAngle = 1.05;
   controls.maxPolarAngle = 2.05;
   controls.target.set(0, 0.1, 0);
@@ -76,7 +75,7 @@ export function mountExperience(
   scene.add(camera);
   const sheet = photoDisplay(camera);
   scene.add(sheet.root);
-  let photoEffectMode: PhotoEffectMode = 'orbit';
+  let photoEffectMode = initialMode;
   sheet.setMemories(initial, photoEffectMode);
   let rainPaused = false;
 
@@ -183,10 +182,10 @@ export function mountExperience(
     const tanV = Math.tan(T.MathUtils.degToRad(camera.fov / 2));
     const tanH = camera.aspect * tanV;
     // Tangent to the outer flight ring horizontally; allow for near-side wings vertically.
-    const fit = Math.max(6.6 * Math.hypot(1, 1 / tanH), 6.6 + 3.65 / tanV);
+    const fit = Math.max(5.95 * Math.hypot(1, 1 / tanH), 4.1 + 3.35 / tanV);
     offset.copy(camera.position).sub(controls.target);
     const zoom = lastFit ? offset.length() / lastFit : 1;
-    controls.minDistance = fit * .68;
+    controls.minDistance = fit * .32;
     controls.maxDistance = fit * 1.6;
     camera.position.copy(controls.target).add(offset.setLength(fit * zoom));
     lastFit = fit;

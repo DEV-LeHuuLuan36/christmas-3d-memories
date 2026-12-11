@@ -1,9 +1,11 @@
-import {giftConfig, type MemoryDefinition} from '../config';
+import {uploadPhoto, giftLink} from '../gallery/share';
+import {SHARE_CONFIG, giftConfig, type MemoryDefinition} from '../config';
 import {memoryIndex, prepareMemory} from '../gallery/images';
 
 import type {PhotoEffectMode} from '../gallery/sheet';
 
 interface GiftActions {
+  initialMode: PhotoEffectMode;
   readonly entries: readonly MemoryDefinition[];
   showPhotos(): void;
   togglePhotoMode(): void;
@@ -38,6 +40,11 @@ export function mountGiftUI(panel: HTMLElement, actions: GiftActions) {
         <button type="button" data-upload>+ Thêm ảnh</button>
         <input type="file" accept="image/*" multiple hidden>
         <button type="button" data-clear-demos>Xóa ảnh mẫu</button>
+        <button type="button" data-share title="Tải ảnh riêng lên Cloudinary và tạo liên kết">Chia sẻ link</button>
+      </div>
+      <div class="share-result" hidden>
+        <p data-share-status role="status"></p>
+        <div data-share-output hidden><input aria-label="Link đã tạo" readonly><button type="button" data-copy>Sao chép</button></div>
       </div>
       <p class="album-count" role="status"></p>
       <div data-memories></div>
@@ -58,7 +65,7 @@ export function mountGiftUI(panel: HTMLElement, actions: GiftActions) {
   const status = q<HTMLElement>('.gift-status');
   const hint = q<HTMLElement>('.scene-hint span');
   const clearDemos = q<HTMLButtonElement>('[data-clear-demos]');
-  const picker = q<HTMLInputElement>('input');
+  const picker = q<HTMLInputElement>('input[type=file]');
   let opener: HTMLElement = edit;
 
   function showStatus(message: string) {
@@ -99,7 +106,7 @@ export function mountGiftUI(panel: HTMLElement, actions: GiftActions) {
     const entries = actions.entries;
     list.replaceChildren();
     clearDemos.disabled = !entries.some(memory => memory.isDefault);
-    q('.album-count').textContent = entries.length ? `${entries.length} ảnh` : 'Album trống · Thêm ảnh để bắt đầu.';
+    q('.album-count').textContent = entries.length ? `${entries.length} / ${SHARE_CONFIG.maxPhotos} ảnh` : 'Album trống · Thêm ảnh để bắt đầu.';
     entries.forEach((memory, index) => {
       const row = document.createElement('div');
       row.className = 'album-row';
@@ -152,7 +159,9 @@ export function mountGiftUI(panel: HTMLElement, actions: GiftActions) {
   }
   const effect = q<HTMLButtonElement>('[data-effect]');
   effect.onclick = actions.togglePhotoMode;
+  let currentMode = actions.initialMode;
   function setPhotoControls(active: boolean, mode: PhotoEffectMode) {
+    currentMode = mode;
     effect.textContent = mode === 'orbit' ? 'Hiệu ứng: Xoay quanh cây' : 'Hiệu ứng: Ảnh rơi';
     hint.textContent = active ? 'Chạm ảnh để xem lớn · Chạm cây lần nữa để ẩn ảnh' : 'Kéo để xoay · Chạm cây để hiện ảnh kỷ niệm';
   }
@@ -160,6 +169,48 @@ export function mountGiftUI(panel: HTMLElement, actions: GiftActions) {
   edit.onclick = () => setEditor(Boolean(gallery.hidden));
   q<HTMLButtonElement>('[data-gallery-header-close]').onclick = () => { setEditor(false); edit.focus(); };
   upload.onclick = () => picker.click();
+  const shareButton = q<HTMLButtonElement>('[data-share]');
+  const icon = document.querySelector<HTMLButtonElement>('[data-share-icon]')!;
+  const result = q<HTMLElement>('.share-result');
+  const output = q<HTMLElement>('[data-share-output]');
+  const link = q<HTMLInputElement>('[aria-label="Link đã tạo"]');
+  const note = q<HTMLElement>('[data-share-status]');
+  async function copy() {
+    try { await navigator.clipboard.writeText(link.value); note.textContent = 'Đã sao chép link.'; }
+    catch { note.textContent = 'Link đã sẵn sàng. Chạm Sao chép hoặc chọn link để sao chép.'; link.select(); }
+  }
+  q<HTMLButtonElement>('[data-copy]').onclick = copy;
+  async function share() {
+    if (shareButton.disabled) return;
+    setEditor(true);
+    gallery.scrollTop = 0;
+    shareButton.disabled = icon.disabled = true;
+    result.hidden = false; output.hidden = true;
+    const entries = actions.entries.filter(m => !m.isDefault);
+    const name = document.querySelector('[data-recipient-name]')!.textContent || giftConfig.recipient;
+    const mode = currentMode, ids:string[] = [];
+    const pending = entries.filter(m => !m.cloudinaryId).length;
+    let sent = 0;
+    try {
+      for (const entry of entries) {
+        let id = entry.cloudinaryId;
+        if (!id) {
+          note.textContent = `Đang tải ảnh lên… (${++sent}/${pending})`;
+          id = await uploadPhoto(entry,controller.signal);
+          actions.update(actions.entries.map(m => m.id === entry.id ? {...m, cloudinaryId:id} : m));
+        }
+        ids.push(id);
+      }
+      note.textContent = 'Đang tạo link…';
+      link.value = await giftLink(name, mode, ids, controller.signal);
+      output.hidden = false;
+      await copy();
+    } catch {
+      note.textContent = 'Chưa thể chia sẻ. Kiểm tra kết nối rồi thử lại; ảnh vẫn ở trong album.';
+    } finally { shareButton.disabled = icon.disabled = false; }
+  }
+  shareButton.onclick = share;
+  icon.addEventListener('click', share, {signal:controller.signal});
   function closeZoom() {
     if (!zoomAnimation || reducedMotion.matches) { dialog.close(); return; }
     if (zoomAnimation.playbackRate < 0) return;
@@ -214,7 +265,9 @@ export function mountGiftUI(panel: HTMLElement, actions: GiftActions) {
     picker.value = '';
     upload.disabled = true;
     let added = 0;
+    let full = false;
     for (const file of files) {
+      if (actions.entries.length >= SHARE_CONFIG.maxPhotos) { full = true; break; }
       try {
         const item = await prepareMemory(file);
         if (controller.signal.aborted) {
@@ -230,6 +283,7 @@ export function mountGiftUI(panel: HTMLElement, actions: GiftActions) {
     }
     if (controller.signal.aborted) return;
     upload.disabled = false;
+    if (full) { showStatus(`Tối đa ${SHARE_CONFIG.maxPhotos} ảnh kỷ niệm.`); return; }
     showStatus([
       added ? `Đã thêm ${added} ảnh trong phiên này.` : '',
       files.length > added ? `Không mở được ${files.length - added} tệp.` : '',
@@ -237,7 +291,7 @@ export function mountGiftUI(panel: HTMLElement, actions: GiftActions) {
   };
 
   render();
-  setPhotoControls(false, 'orbit');
+  setPhotoControls(false, actions.initialMode);
 
   return {
     setProgress(value: number) {

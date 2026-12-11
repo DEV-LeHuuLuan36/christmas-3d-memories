@@ -240,13 +240,13 @@ test('upload from tree leads the rain and a long filename stays inside the edito
   await chooser.setFiles({name: `${name}.png`, mimeType:'image/png', buffer:Buffer.from(png,'base64')});
   await expect.poll(async () => (await readDebug(page)).fallingPhotos[8]?.visible, {timeout:2000}).toBe(true);
   const panel = page.locator('#gift-gallery');
-  await expect(panel.locator('.album-count')).toHaveText('9 ảnh');
+  await expect(panel.locator('.album-count')).toHaveText('9 / 20 ảnh');
   await expect(panel.locator('.album-row img')).toHaveCount(9);
   await expect(panel.getByRole('button', {name:'Xóa', exact:true})).toHaveCount(9);
   const row = panel.locator('.album-row').last();
   await panel.getByRole('button', {name:'Xóa ảnh mẫu'}).click();
   await expect(panel.locator('.album-row')).toHaveCount(1);
-  await expect(panel.locator('.album-count')).toHaveText('1 ảnh');
+  await expect(panel.locator('.album-count')).toHaveText('1 / 20 ảnh');
   await expect(panel.getByRole('button', {name:'Xóa ảnh mẫu'})).toBeDisabled();
   await expect.poll(async () => (await readDebug(page)).fallingPhotos.length).toBe(1);
   await expect(row.locator('strong')).toHaveText(name);

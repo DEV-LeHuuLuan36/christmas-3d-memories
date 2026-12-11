@@ -7,6 +7,7 @@ function makeCard(memory: MemoryDefinition) {
   const material = new T.MeshBasicMaterial({color: '#eee8d9', toneMapped: false, fog: false, transparent: true, depthWrite: false});
   const mesh = new T.Mesh(geometry, material);
   const image = new Image();
+  image.crossOrigin = 'anonymous';
   image.onload = () => {
     const canvas = document.createElement('canvas');
     canvas.width = 256;

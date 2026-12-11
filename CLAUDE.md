@@ -31,7 +31,7 @@ A static Vite + TypeScript + Three.js Christmas memory gift for GitHub Pages. Ke
 
 ## Performance rules
 
-- Frame the outer flight ring using the canvas aspect; preserve orbit direction on resize. Reserve safe areas and size the root with `100dvh`.
+- Fit the tree responsively; allow zoom down to 32% of each viewport’s default distance; preserve orbit direction on resize. Reserve safe areas and size the root with `100dvh`.
 - Cap renderer pixel ratio at 2.
 - Reduce particle counts on small screens.
 - Resize uploaded images before making WebGL textures.
@@ -40,7 +40,8 @@ A static Vite + TypeScript + Three.js Christmas memory gift for GitHub Pages. Ke
 
 ## Delivery rules
 
-- The repository remains private until the user explicitly says `public & deploy`.
+- Public Pages deployment is authorized. Build with the repository subpath.
+- Limit albums to 20 including demos. Local selection must not upload. Explicit sharing is the only upload trigger; retain returned IDs in session, shorten with a bounded timeout and always offer a copyable link. Never persist shared photo IDs across visits to the bare URL.
 - Do not commit secrets or personal data.
 - Keep GitHub Pages deployment in `.github/workflows/deploy.yml` using official actions.
 - Run the production build and browser interaction checks before creating the private repository.

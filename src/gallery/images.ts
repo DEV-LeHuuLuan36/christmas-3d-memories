@@ -18,9 +18,10 @@ export async function prepareMemory(file: File): Promise<MemoryDefinition> {
     const context = canvas.getContext('2d');
     if (!context) throw new Error('Không thể xử lý ảnh.');
     context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-    const blob = await new Promise<Blob>((resolve, reject) => {
-      canvas.toBlob((image) => image ? resolve(image) : reject(new Error('Không thể lưu ảnh.')), 'image/webp', .88);
-    });
+    const encode = (type:string) => new Promise<Blob | null>(resolve => canvas.toBlob(resolve, type, .82));
+    let blob = await encode('image/webp');
+    if (blob?.type !== 'image/webp') blob = await encode('image/jpeg');
+    if (!blob) throw new Error('Không thể lưu ảnh.');
     return {
       id: crypto.randomUUID(),
       isDefault: false,
