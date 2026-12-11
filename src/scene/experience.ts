@@ -13,6 +13,8 @@ type DebugState = {
   treeVisible: boolean; treeId: string; treeReveal: number;
   photoCount: number; photoEffectMode: PhotoEffectMode;
   treeShape: {height:number; width:number; attributes:string[]; uniforms:string[]};
+  cameraPosition: {x:number; y:number; z:number};
+  butterflies: {x:number; y:number; z:number}[];
   fallingPhotos: ReturnType<ReturnType<typeof photoDisplay>['getDebugPhotos']>;
 };
 
@@ -112,6 +114,8 @@ export function mountExperience(
         const size = geometry.boundingBox!.getSize(new T.Vector3());
         return {height:size.y, width:size.x, attributes:Object.keys(geometry.attributes), uniforms:Object.keys(material.uniforms)};
       },
+      get cameraPosition() { const {x,y,z} = camera.position; return {x,y,z}; },
+      get butterflies() { return lights.butterflyPositions(); },
       get fallingPhotos() { return sheet.getDebugPhotos(canvas.getBoundingClientRect()); },
     };
   };

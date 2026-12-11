@@ -12,8 +12,9 @@ export function winterLights() {
     uPixels: {value: 700},
   };
 
+  const snowCount = {desktop: 360, mobile: 150};
   function cloud(snow: boolean) {
-    const n = snow ? 240 : 5200;
+    const n = snow ? snowCount.desktop : 5200;
     const pos: number[] = [];
     const factors: number[] = [];
     const colors: number[] = [];
@@ -183,7 +184,9 @@ export function winterLights() {
   wing.bezierCurveTo(.24, .025, .17, -.015, .12, -.02);
   wing.bezierCurveTo(.18, -.13, .07, -.16, 0, 0);
   const wingGeo = new T.ShapeGeometry(wing, 10);
-  const butterflies = Array.from({length: 8}, (_, i) => {
+  const range = (lo: number, hi: number) => lo + rand() * (hi - lo);
+  const phase = () => rand() * Math.PI * 2;
+  const butterflies = Array.from({length: 20}, (_, i) => {
     const body = new T.Group();
     const material = new T.MeshBasicMaterial({
       color: ['#f3d59b', '#c0dbe3', '#eee7d7', '#d2b5b5'][i % 4],
@@ -196,18 +199,37 @@ export function winterLights() {
     right.scale.x = -1;
     body.add(left, right);
     root.add(body);
-    return {body, left, right};
+    const baseY = range(-2.1, 2.8);
+    const h = T.MathUtils.clamp((baseY + 2.4) / 4.8, 0, 1);
+    const radius = i % 2 === 0 ? 2.05 * (1 - h) ** .8 + range(.25, 1.1) : 2.05 + range(1.4, 4.2);
+    const angle0 = phase(), angularSpeed = range(.18, .45) * (rand() < .5 ? -1 : 1);
+    const bobAmp = range(.18, .55), bobFreq = range(.7, 1.5), bobPhase = phase();
+    const wingPhase = phase(), scale = range(.75, 1.25);
+    function fly(t: number, intro: number) {
+      const a = angle0 + t * angularSpeed;
+      body.position.set(radius * Math.cos(a), baseY + bobAmp * Math.sin(t * bobFreq + bobPhase), radius * Math.sin(a));
+      body.rotation.set(.25, -a + .6, .25 * Math.sin(a));
+      body.scale.setScalar(scale * Math.max(intro, .12));
+      left.rotation.y = .30 + .67 * Math.sin(t * 2.8 + wingPhase);
+      right.rotation.y = -left.rotation.y;
+    }
+    fly(0, 0);
+    return {body, fly};
   });
 
   return {
     root,
     tree,
     hitbox,
+    butterflyPositions: () => butterflies.map(({body}) => {
+      const {x,y,z} = body.position;
+      return {x,y,z};
+    }),
     resize(height: number, mobile: boolean) {
       uniforms.uPixels.value = height * 1.3;
       guide.uniforms.uPixels.value = height * 1.3;
       tree.geometry.setDrawRange(0, mobile ? 2600 : 5200);
-      snow.geometry.setDrawRange(0, mobile ? 95 : 240);
+      snow.geometry.setDrawRange(0, mobile ? snowCount.mobile : snowCount.desktop);
       guide.points.geometry.setDrawRange(0, mobile ? 240 : 420);
     },
     update(t: number, intro: number, camera: T.Camera, glow = 0, guideVisible = true) {
@@ -221,14 +243,8 @@ export function winterLights() {
       star.material.opacity = T.MathUtils.smoothstep(intro, .85, 1) * (.82 + glow * .18);
       star.visible = star.material.opacity > .001;
       star.scale.setScalar(1 + glow * .08);
-      butterflies.forEach(({body, left, right}, i) => {
-        const a = i * 2.39996 + t * (.10 + i * .004);
-        body.position.set(2.3 * Math.cos(a), -1.55 + i * .44 + .28 * Math.sin(a * 2), 1.8 * Math.sin(a));
-        body.rotation.set(.25, -a + .6, .25 * Math.sin(a));
-        body.scale.setScalar(.74 * Math.max(intro, .12));
-        left.rotation.y = .30 + .67 * Math.sin(t * 2.8 + i);
-        right.rotation.y = -left.rotation.y;
-      });
+      butterflies.forEach(butterfly => butterfly.fly(t, intro));
+
     },
   };
 }

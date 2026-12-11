@@ -17,7 +17,9 @@ A static Vite + TypeScript + Three.js Christmas memory gift for GitHub Pages. Ke
 
 - The champagne cone, guiding spiral, star, butterflies and snow run their original uninterrupted winter animation. Never pass photo state into the particle shader, flatten the canopy, or replace the tree. The reveal/glow cycle is independent of album interactions.
 - Keep `isPhotosVisible` (initially false) independent of `photoEffectMode` (`orbit` by default, or `fall`). A tree tap only toggles visibility; hide over 0.5 s. Dragging OrbitControls is not a tap. The effect button switches mode and shows photos even from hidden.
-- Orbit: golden-angle slots, 15–85% canopy height, outside the canopy with clearance, 0.28 rad/s and gentle vertical bob. Fall: staggered camera-top entries, lateral sway, 0.9–1.4 units/s and offscreen recycling. Blend from current mesh positions for 0.5 s on mode changes.
+- Orbit: golden-angle slots, 15–85% canopy height, outside the canopy with clearance, 0.28 rad/s and gentle vertical bob. Fall: staggered camera-top entries, lateral sway, 1.1–1.8 units/s and offscreen recycling. Integrate independent fallY in seconds (step ≤ 0.05 s) even with reduced motion; pause only for image zoom. Blend into fall for 0.35 s and orbit for 0.5 s.
+- Fall lanes are camera-relative: reproject lateral sway and nonnegative depth (0–3.2) into XZ every frame, including during the mode blend and after recycling. Draw rain behind the transparent tree. Orbit remains independent.
+- Seed 20 butterflies across inner canopy and outer rings. Sample each angle, height, signed speed, bob, wing phase and scale independently; initialize their poses before the first frame.
 - Pick photos before the tree cone. The image-only lightbox pauses the photo simulation alone. Music, album editor and photo mode (in that order) are the only bottom controls. Uploads show photos in the selected mode. The scene and editor share the session album in `src/main.ts`; removing demos never removes uploads.
 
 ## Visual rules

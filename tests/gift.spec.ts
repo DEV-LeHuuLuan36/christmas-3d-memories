@@ -9,6 +9,10 @@ type FallingPhoto = {
   screenY?: number;
 };
 
+type ButterflyDebug = {
+  x: number; y: number; z: number;
+};
+
 type DebugSnapshot = {
   phase: 'build' | 'glow' | 'reset' | 'paused';
   buildProgress: number;
@@ -19,6 +23,8 @@ type DebugSnapshot = {
   treeId: string; treeVisible: boolean; treeReveal: number;
   photoCount: number;
   fallingPhotos: FallingPhoto[];
+  butterflies?: ButterflyDebug[];
+  cameraPosition?: {x:number; y:number; z:number};
 };
 
 async function readDebug(page: Page): Promise<DebugSnapshot> {
@@ -33,6 +39,8 @@ async function readDebug(page: Page): Promise<DebugSnapshot> {
       treeId: debug.treeId, treeVisible: debug.treeVisible, treeReveal: debug.treeReveal,
       photoCount: debug.photoCount,
       fallingPhotos: debug.fallingPhotos.map((photo) => ({...photo})),
+      butterflies: debug.butterflies?.map((butterfly) => ({...butterfly})),
+      cameraPosition: debug.cameraPosition ? {...debug.cameraPosition} : undefined,
     };
   });
 }
@@ -186,7 +194,9 @@ test('existing controls and lightbox remain usable', async ({page}) => {
   expect(errors).toEqual([]);
 });
 
-test('rain crosses the bottom and falls again from above', async ({page}) => {
+for (const reducedMotion of ['no-preference', 'reduce'] as const)
+  test(`rain crosses the bottom and falls again from above (${reducedMotion})`, async ({page}) => {
+  await page.emulateMedia({reducedMotion});
   await page.goto('./');
   await page.locator('#scene').click();
   await page.getByRole('button',{name:'Hiệu ứng: Xoay quanh cây'}).click();
@@ -293,4 +303,55 @@ test('tree taps only toggle photos; orbit follows the intact canopy', async ({pa
   expect(back.photoEffectMode).toBe('orbit');
   expect(back.treeShape).toEqual(before.treeShape);
   expect(Math.abs(back.fallingPhotos[0].y-back.fallingPhotos[0].baseY)).toBeLessThan(.141);
+});
+
+test('butterflies start fully randomized around the tree', async ({page}) => {
+  await page.goto('./');
+  const debug = await readDebug(page);
+  expect(debug.butterflies).toBeDefined();
+  expect(debug.butterflies!.length).toBeGreaterThanOrEqual(18);
+  expect(debug.butterflies!.length).toBeLessThanOrEqual(22);
+
+  const distinctY = new Set(debug.butterflies!.map((item) => item.y.toFixed(3)));
+  const distinctAngles = new Set(debug.butterflies!.map((item) => Math.atan2(item.z, item.x).toFixed(3)));
+  expect(distinctY.size).toBeGreaterThan(12);
+  expect(distinctAngles.size).toBeGreaterThan(12);
+  const rings = debug.butterflies!.map(p => Math.hypot(p.x,p.z));
+  expect(Math.min(...rings)).toBeLessThan(3.2);
+  expect(Math.max(...rings)).toBeGreaterThan(3.45);
+  await page.waitForTimeout(350);
+  const later = (await readDebug(page)).butterflies!;
+  const turns = later.map((p,i) => debug.butterflies![i].x*p.z - debug.butterflies![i].z*p.x);
+  expect(turns.some(v => v > 0)).toBe(true);
+  expect(turns.some(v => v < 0)).toBe(true);
+});
+
+test('falling photos stay level with or behind the tree relative to the camera', async ({page}) => {
+  await page.goto('./');
+  await page.getByRole('button', {name:'Hiệu ứng: Xoay quanh cây'}).click();
+  await expect.poll(async () => (await readDebug(page)).photoEffectMode).toBe('fall');
+  await expect.poll(async () => (await readDebug(page)).fallingPhotos.some((item) => item.visible)).toBe(true);
+
+  const checkBehindTree = async () => {
+    const snapshot = await readDebug(page);
+    expect(snapshot.cameraPosition).toBeDefined();
+    const camera = snapshot.cameraPosition!;
+    const length = Math.hypot(camera.x, camera.z);
+    const forward = {x: -camera.x / length, z: -camera.z / length};
+    for (const item of snapshot.fallingPhotos) {
+      const depth = item.x * forward.x + item.z * forward.z;
+      expect(depth).toBeGreaterThanOrEqual(-0.03);
+      expect(depth).toBeLessThanOrEqual(3.35);
+    }
+  };
+
+  await checkBehindTree();
+  const canvas = page.locator('#scene');
+  const box = (await canvas.boundingBox())!;
+  await page.mouse.move(box.x + box.width * .58, box.y + box.height * .5);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * .82, box.y + box.height * .5, {steps: 12});
+  await page.mouse.up();
+  await page.waitForTimeout(500);
+  await checkBehindTree();
 });
