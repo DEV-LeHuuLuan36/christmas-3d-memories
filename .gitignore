@@ -1,0 +1,9 @@
+node_modules/
+dist/
+*.local
+.claude/settings.local.json
+.superpowers/
+
+.playwright-mcp/
+playwright-report/
+test-results/
