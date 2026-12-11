@@ -9,7 +9,7 @@ export interface GiftConfig {
   title: string;
   recipient: string;
   greeting: string;
-  audioUrl?: string;
+  audioUrl: string;
 }
 
 export interface MemoryDefinition {
@@ -38,6 +38,14 @@ const demoMemories = [
   ['Gói quà nhỏ', 'Chiếc nơ hơi lệch, nhưng vừa đủ xinh.', '18/12'],
   ['Đêm Giáng sinh', 'Ở lại lâu hơn một chút bên ánh đèn.', '24/12'],
   ['Sáng hôm sau', 'Mở cửa sổ và để mùa đông ùa vào.', '25/12'],
+  ['Đèo trong sương', 'Sương đậu trên vai núi.', '26/12'],
+  ['Bên ô cửa', 'Một ô cửa còn sáng giữa đêm.', '26/12'],
+  ['Trăng khuyết', 'Trăng mắc trên đầu cành.', '27/12'],
+  ['Mặt hồ đông', 'Gió lướt qua lớp băng mỏng.', '28/12'],
+  ['Dấu chân trên tuyết', 'Hai hàng dấu chân khuất sau triền dốc.', '29/12'],
+  ['Ngọn nến muộn', 'Sáp nến còn thơm khi nhà đã ngủ.', '30/12'],
+  ['Chuông giao thừa', 'Tiếng chuông ngân qua mái phố.', '31/12'],
+  ['Nắng đầu năm', 'Vệt nắng đầu tiên chạm thềm nhà.', '01/01'],
 ] as const;
 
 export const memories: MemoryDefinition[] = demoMemories.map(([title, caption, date], index) => {

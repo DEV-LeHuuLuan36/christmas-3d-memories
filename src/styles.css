@@ -225,3 +225,7 @@ progress {
 .soundtrack { margin: .8rem 0; padding-top: .65rem; border-top: 1px solid rgb(243 213 155 / 18%); }
 .soundtrack h3 { margin: 0; color: var(--warm); font-size: .86rem; }
 [data-track-name] { display: block; margin: .25rem 0 .45rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: .75rem; }
+
+.track-row { display: flex; align-items: center; gap: .5rem; min-width: 0; }
+.track-row [data-track-name] { min-width: 0; }
+.track-row [data-track-reset] { flex: none; min-width: 2rem; min-height: 2rem; font-size: 1.15rem; }

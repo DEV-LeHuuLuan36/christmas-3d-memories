@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" lang="vi" width="600" height="760" viewBox="0 0 600 760">
+  <rect width="600" height="760" fill="#243a3d"/>
+  <g fill="#e1c8a0" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, 'Noto Sans', sans-serif" font-size="14" letter-spacing="3"><text x="40" y="59">ẤN BẢN MÙA ĐÔNG</text><text x="560" y="59" text-anchor="end">15 / 16</text></g>
+  <g color="#e1c8a0" fill="#e1c8a0"><path d="M179 410q41-41 44-114 4-73 77-82 73 9 77 82 3 73 44 114Z"/><circle cx="300" cy="426" r="19"/><path d="M157 434q-32-22-40-57m326 57q32-22 40-57" fill="none" stroke="currentColor" stroke-width="4"/></g>
+  <path d="M40 568h520" stroke="#e1c8a0"/>
+  <text x="40" y="644" fill="#e1c8a0" font-family="'Times New Roman', 'Noto Serif', serif" font-size="42">Chuông giao thừa</text>
+  <text x="42" y="700" fill="#e1c8a0" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, 'Noto Sans', sans-serif" font-size="14" letter-spacing="3">THÁNG MƯỜI HAI · 31</text>
+</svg>

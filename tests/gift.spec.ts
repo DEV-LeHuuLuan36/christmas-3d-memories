@@ -1,4 +1,5 @@
 import {test, expect, type Page} from '@playwright/test';
+import {readdirSync, readFileSync} from 'node:fs';
 
 type FallingPhoto = {
   index: number; baseY:number; fallSpeed:number; swayAmp:number; swayFreq:number; bottom:number; top:number; fallLateral:number;
@@ -198,13 +199,13 @@ test('existing controls and lightbox remain usable', async ({page}) => {
   await edit.click();
   await expect(page.locator('#gift-gallery')).toBeVisible();
   const buttons = page.locator('.album-preview');
-  await expect(buttons).toHaveCount(8);
+  await expect(buttons).toHaveCount(16);
   await buttons.first().click();
   const dialog = page.locator('dialog');
   await expect(dialog).toBeVisible();
   await expect(dialog.locator('img')).toHaveJSProperty('naturalWidth', 600);
   await page.keyboard.press('ArrowLeft');
-  await expect(dialog.locator('img')).toHaveAttribute('alt', 'Sáng hôm sau');
+  await expect(dialog.locator('img')).toHaveAttribute('alt', 'Nắng đầu năm');
   await page.keyboard.press('Escape');
   await expect(dialog).not.toBeVisible();
   await buttons.first().click();
@@ -242,12 +243,12 @@ test('album editor deletes a thumbnail and its actual mesh without overflow', as
   await page.locator('[data-edit]').click();
   const panel = page.locator('#gift-gallery');
   const thumbs = panel.locator('img');
-  await expect(thumbs).toHaveCount(8);
+  await expect(thumbs).toHaveCount(16);
   expect(await thumbs.first().evaluate(el => el.naturalWidth)).toBeGreaterThan(0);
   await expect.poll(() => panel.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
   await panel.getByRole('button', {name:'Xóa', exact:true}).first().click();
-  await expect(thumbs).toHaveCount(7);
-  await expect.poll(async () => (await readDebug(page)).fallingPhotos.length).toBe(7);
+  await expect(thumbs).toHaveCount(15);
+  await expect.poll(async () => (await readDebug(page)).fallingPhotos.length).toBe(15);
 });
 
 test('upload from tree leads the rain and a long filename stays inside the editor', async ({page}) => {
@@ -261,11 +262,11 @@ test('upload from tree leads the rain and a long filename stays inside the edito
   const chooser = await chooserPromise;
   expect(chooser.isMultiple()).toBe(true);
   await chooser.setFiles({name: `${name}.png`, mimeType:'image/png', buffer:Buffer.from(png,'base64')});
-  await expect.poll(async () => (await readDebug(page)).fallingPhotos[8]?.visible, {timeout:2000}).toBe(true);
+  await expect.poll(async () => (await readDebug(page)).fallingPhotos[16]?.visible, {timeout:2000}).toBe(true);
   const panel = page.locator('#gift-gallery');
-  await expect(panel.locator('.album-count')).toHaveText('9 / 20 ảnh');
-  await expect(panel.locator('.album-row img')).toHaveCount(9);
-  await expect(panel.getByRole('button', {name:'Xóa', exact:true})).toHaveCount(9);
+  await expect(panel.locator('.album-count')).toHaveText('17 / 20 ảnh');
+  await expect(panel.locator('.album-row img')).toHaveCount(17);
+  await expect(panel.getByRole('button', {name:'Xóa', exact:true})).toHaveCount(17);
   const row = panel.locator('.album-row').last();
   await panel.getByRole('button', {name:'Xóa ảnh mẫu'}).click();
   await expect(panel.locator('.album-row')).toHaveCount(1);
@@ -312,7 +313,14 @@ test('tree taps only toggle photos; orbit follows the intact canopy', async ({pa
     expect(Math.atan2(p.z,p.x)).toBeCloseTo(Math.atan2(Math.sin(p.angle),Math.cos(p.angle)),4);
     expect(p.opacity).toBeCloseTo(p.z < 0 ? .65 : 1, 2);
   }
-  await tree.click();
+  // Click exposed foliage, not an orbiting photo that happens to cross the canvas center.
+  const box = (await tree.boundingBox())!;
+  const x = box.x + box.width / 2;
+  const photos = (await readDebug(page)).fallingPhotos.filter(p => p.visible);
+  const clearance = (y:number) => Math.min(...photos.map(p => Math.hypot(x-p.screenX!, y-p.screenY!)));
+  const ys = [.40,.45,.50,.55,.60,.65].map(f => box.y + f*box.height);
+  const y = ys.sort((a,b) => clearance(b)-clearance(a))[0];
+  await page.mouse.click(x,y);
   await expect.poll(async () => (await readDebug(page)).isPhotosVisible).toBe(false);
   await expect.poll(async () => (await readDebug(page)).fallingPhotos.every(p => p.opacity === 0)).toBe(true);
   const mode = page.locator('[data-effect]');
@@ -485,6 +493,20 @@ test('responsive layouts fit without horizontal overflow', async ({page}) => {
     await expect(gallery).toBeVisible();
     expect(await gallery.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
     await gallery.locator('[data-gallery-header-close]').click();
+  }
+});
+
+test('ships sixteen NFC-normalized demo posters', async () => {
+  const files = readdirSync('public/photos').filter(file => /^memory-\d{2}\.svg$/.test(file)).sort();
+  expect(files).toHaveLength(16);
+  expect(files).toEqual(Array.from({length:16}, (_, index) => `memory-${String(index + 1).padStart(2, '0')}.svg`));
+  const config = readFileSync('src/config.ts','utf8');
+  expect(config).toBe(config.normalize('NFC'));
+  for (const file of files) {
+    const text = readFileSync(`public/photos/${file}`, 'utf8');
+    expect(text).toBe(text.normalize('NFC'));
+    expect(text).not.toMatch(/\p{M}/u);
+    expect(text).toContain(`${file.slice(7,9)} / 16`);
   }
 });
 

@@ -49,10 +49,10 @@ export function mountGiftUI(panel: HTMLElement, actions: GiftActions) {
         <div data-share-output hidden><input aria-label="Link đã tạo" readonly><button type="button" data-copy>Sao chép</button></div>
       </div>
       <section class="soundtrack" aria-label="Nhạc nền">
-        <h3>Nhạc nền</h3><span data-track-name></span>
+        <h3>Nhạc nền</h3>
+        <div class="track-row"><span data-track-name></span><button type="button" data-track-reset aria-label="Xóa nhạc đã thêm" hidden>×</button></div>
         <div class="album-tools">
           <button type="button" data-track-pick>Chọn nhạc (≤ 5 MB)</button>
-          <button type="button" data-track-reset hidden>Dùng nhạc mặc định</button>
           <input type="file" data-track-input accept="audio/mpeg,audio/mp4,audio/ogg,audio/webm,.mp3,.m4a,.ogg,.webm" hidden>
         </div>
         <audio loop preload="none"></audio>

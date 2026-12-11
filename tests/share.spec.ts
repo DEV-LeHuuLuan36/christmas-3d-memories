@@ -58,7 +58,7 @@ test('explicit share uploads once, creates a manifest, and reopens the gift', as
   await page.route('https://res.cloudinary.com/**', route => route.fulfill({path:'public/photos/memory-01.svg',headers:{'content-type':'image/svg+xml','access-control-allow-origin':'*'}}));
   await page.goto('./?to=Hạnh'); await page.locator('[data-effect]').click(); await page.locator('[data-edit]').click();
   await page.locator('input[accept="image/*"]').setInputFiles(await files(page,1));
-  await expect(page.locator('.album-row')).toHaveCount(9); expect(imageUploads).toBe(0);
+  await expect(page.locator('.album-row')).toHaveCount(17); expect(imageUploads).toBe(0);
   const share = page.locator('#gift-gallery').getByRole('button',{name:'Chia sẻ link',exact:true});
   await expect(share).toBeVisible(); await share.click();
   await expect(page.getByLabel('Link đã tạo')).toHaveValue(/\/christmas-3d-memories\/\?g=gifts%2Fmanifest_01\.json$/);
@@ -73,5 +73,5 @@ test('explicit share uploads once, creates a manifest, and reopens the gift', as
   await page.locator('[data-edit]').click(); const thumb=page.locator('.album-row img'); await expect(thumb).toHaveCount(1);
   await expect(thumb).toHaveAttribute('src','https://res.cloudinary.com/ftdv3vzk/image/upload/f_auto,q_auto,w_900/gifts/test_01'); await expect(thumb).toHaveJSProperty('naturalWidth',600);
   await expect.poll(()=>page.evaluate(()=>window.__CHRISTMAS_DEBUG__!.photoCount)).toBe(1); expect(errors).toEqual([]);
-  await page.goto('./'); await page.locator('[data-edit]').click(); await expect(page.locator('.album-row')).toHaveCount(8);
+  await page.goto('./'); await page.locator('[data-edit]').click(); await expect(page.locator('.album-row')).toHaveCount(16);
 });

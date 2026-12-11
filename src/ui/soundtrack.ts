@@ -13,6 +13,7 @@ export function mountSoundtrack(root: HTMLElement, sound: HTMLButtonElement, id:
   const label = root.querySelector<HTMLElement>('[data-track-name]')!;
   const input = root.querySelector<HTMLInputElement>('[data-track-input]')!;
   const reset = root.querySelector<HTMLButtonElement>('[data-track-reset]')!;
+  const pick = root.querySelector<HTMLButtonElement>('[data-track-pick]')!;
   let track: Track = defaultTrack();
   let revision = 0;
   audio.volume = .65;
@@ -37,19 +38,21 @@ export function mountSoundtrack(root: HTMLElement, sound: HTMLButtonElement, id:
     audio.load();
     if (old.file && old.src) URL.revokeObjectURL(old.src);
     label.title = label.textContent = next.name;
-    reset.hidden = !next.file && !next.id;
+    const custom = Boolean(next.file || next.id);
+    reset.hidden = !custom;
+    pick.hidden = input.disabled = custom;
     sound.disabled = !next.src;
     sync();
     if (start && next.src) void play();
   }
   audio.onplay = audio.onpause = sync;
   sound.onclick = () => { if (audio.paused) void play(); else audio.pause(); };
-  root.querySelector<HTMLButtonElement>('[data-track-pick]')!.onclick = () => input.click();
-  reset.onclick = () => { revision++; select(defaultTrack(), !audio.paused); };
+  pick.onclick = () => input.click();
+  reset.onclick = () => { revision++; select(defaultTrack(), true); pick.focus(); };
   input.onchange = async () => {
     const file = input.files?.[0]; input.value = '';
     const request = ++revision;
-    if (!file) return;
+    if (!file || input.disabled) return;
     if (file.size > SHARE_CONFIG.maxAudioSizeBytes) {
       notify('Tệp nhạc vượt quá 5 MB. Vui lòng chọn tệp nhẹ hơn.'); return;
     }
