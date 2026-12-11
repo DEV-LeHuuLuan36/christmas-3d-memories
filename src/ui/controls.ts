@@ -5,21 +5,21 @@ interface GiftActions {
   replay(): void;
   mode(open: boolean): void;
   effects(enabled: boolean): void;
-  update(entries: MemoryDefinition[], page: number): void;
+  update(entries: MemoryDefinition[]): void;
+  pause(paused: boolean): void;
 }
 export function mountGiftUI(panel: HTMLElement, actions: GiftActions) {
   const controller = new AbortController();
   const options = {signal: controller.signal};
-  const entries = [...memories];
+  const entries = memories.map(item => ({...item}));
   let active = 0;
-  let page = 0;
   let effectsEnabled = true;
   let toastTimer: number | undefined;
 
   const root = document.createElement('div');
   root.className = 'gift-controls';
   root.innerHTML = `
-    <p class="scene-hint" role="status"></p>
+    <div class="scene-hint"><span role="status"></span> <button type="button" data-tree hidden>Quay lại cây thông</button></div>
     <progress max="1" value="0" data-cycle="0" aria-label="Tiến độ thắp sáng cây thông"></progress>
     <p class="gift-status" role="status"></p>
     <div class="gift-actions" aria-label="Điều khiển trải nghiệm">
@@ -37,11 +37,7 @@ export function mountGiftUI(panel: HTMLElement, actions: GiftActions) {
         </div>
         <button type="button" data-gallery-header-close aria-label="Đóng chỉnh sửa album">Đóng</button>
       </div>
-      <div class="paging" hidden>
-        <button type="button" data-back aria-label="Trang trước">←</button>
-        <span></span>
-        <button type="button" data-forward aria-label="Trang sau">→</button>
-      </div>
+      <p class="album-count" role="status"></p>
       <div data-memories></div>
     </section>
     <dialog aria-labelledby="memory-title" aria-describedby="memory-caption">
@@ -72,7 +68,8 @@ export function mountGiftUI(panel: HTMLElement, actions: GiftActions) {
   const image = q<HTMLImageElement>('.memory-image img');
   const progress = q<HTMLProgressElement>('progress');
   const status = q<HTMLElement>('.gift-status');
-  const hint = q<HTMLElement>('.scene-hint');
+  const hint = q<HTMLElement>('.scene-hint span');
+  const tree = q<HTMLButtonElement>('[data-tree]');
   const picker = q<HTMLInputElement>('input');
   let opener: HTMLElement = edit;
 
@@ -103,43 +100,68 @@ export function mountGiftUI(panel: HTMLElement, actions: GiftActions) {
   function open(index: number, source: HTMLElement = edit) {
     opener = source;
     show(index);
-    if (!dialog.open) dialog.show();
-    root.classList.add('lightbox-open');
+    actions.pause(true);
+    if (!dialog.open) dialog.showModal();
   }
 
   function render() {
     list.replaceChildren();
+    q('.album-count').textContent = entries.length ? `${entries.length} ảnh` : 'Album trống · Thêm ảnh để bắt đầu.';
     entries.forEach((memory, index) => {
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.setAttribute('aria-haspopup', 'dialog');
-      button.innerHTML = `<span>${memory.date}</span>${memory.title}`;
-      button.onclick = () => open(index, button);
-      list.append(button);
+      const row = document.createElement('div');
+      row.className = 'album-row';
+      row.innerHTML = `<img width="44" height="44" alt=""><button class="album-preview" aria-haspopup="dialog"><strong></strong><small></small></button><button data-modify>Sửa</button><button data-remove>Xóa</button>`;
+      const thumb = row.querySelector('img')!;
+      thumb.loading = 'lazy';
+      thumb.src = memory.imageUrl;
+      const preview = row.querySelector<HTMLButtonElement>('.album-preview')!;
+      preview.querySelector('strong')!.textContent = memory.title;
+      preview.querySelector('small')!.textContent = [memory.date,memory.caption].join(' · ');
+      preview.title = memory.title;
+      preview.onclick = () => open(index, preview);
+      row.querySelector<HTMLButtonElement>('[data-modify]')!.onclick = () => {
+        const form = document.createElement('form');
+        form.className = 'album-form';
+        for (const [key,label] of [['title','Tiêu đề'],['caption','Chú thích'],['date','Ngày']] as const) {
+          const input = document.createElement('input');
+          input.name = key;
+          input.setAttribute('aria-label', label);
+          input.placeholder = label;
+          input.value = memory[key];
+          input.required = key === 'title';
+          form.append(input);
+        }
+        const save = document.createElement('button'); save.textContent = 'Lưu';
+        const cancel = document.createElement('button'); cancel.type = 'button'; cancel.textContent = 'Hủy';
+        cancel.onclick = render;
+        form.append(save,cancel);
+        form.onsubmit = event => {
+          event.preventDefault();
+          const data = new FormData(form);
+          for (const key of ['title','caption','date'] as const) memory[key] = String(data.get(key)).trim();
+          render();
+        };
+        row.replaceWith(form);
+        form.querySelector('input')!.focus();
+      };
+      row.querySelector<HTMLButtonElement>('[data-remove]')!.onclick = () => {
+        entries.splice(index,1);
+        actions.update(entries);
+        render();
+        if (memory.imageUrl.startsWith('blob:')) URL.revokeObjectURL(memory.imageUrl);
+      };
+      list.append(row);
     });
   }
 
-  function changePage(nextPage: number) {
-    const count = Math.max(1, Math.ceil(entries.length / 8));
-    page = memoryIndex(nextPage, 0, count);
-    const paging = q<HTMLElement>('.paging');
-    paging.hidden = count < 2;
-    q('.paging span').textContent = `${page + 1} / ${count}`;
-    render();
-    actions.update(entries, page);
+  function setEditor(open: boolean) {
+    gallery.hidden = !open;
+    edit.setAttribute('aria-expanded',String(open));
   }
-
-  function setMode(openGallery: boolean) {
-    gallery.hidden = !openGallery;
-    edit.setAttribute('aria-expanded', String(openGallery));
-    hint.textContent = openGallery
-      ? 'Chọn một khung ảnh để đọc kỷ niệm.'
-      : 'Kéo để xoay · Chạm cây để mở album';
-  }
-
-  function showEditor() {
-    setMode(true);
-    actions.mode(true);
+  function setMode(raining: boolean) {
+    tree.hidden = !raining;
+    if (!raining) setEditor(false);
+    hint.textContent = raining ? 'Chạm ảnh để xem.' : 'Kéo để xoay · Chạm cây để mở album';
   }
 
   effect.onclick = () => {
@@ -151,23 +173,22 @@ export function mountGiftUI(panel: HTMLElement, actions: GiftActions) {
       ? 'Hiệu ứng chuyển động đã bật lại.'
       : 'Hiệu ứng chuyển động đã tạm dừng.');
   };
-  edit.onclick = showEditor;
+  edit.onclick = () => setEditor(Boolean(gallery.hidden));
   const closeGallery = () => {
     if (dialog.open) dialog.close();
     setMode(false);
     actions.mode(false);
   };
-  q<HTMLButtonElement>('[data-gallery-header-close]').onclick = closeGallery;
+  tree.onclick = closeGallery;
+  q<HTMLButtonElement>('[data-gallery-header-close]').onclick = () => { setEditor(false); edit.focus(); };
   q<HTMLButtonElement>('[data-gallery-close]').onclick = closeGallery;
-  q<HTMLButtonElement>('[data-back]').onclick = () => changePage(page - 1);
-  q<HTMLButtonElement>('[data-forward]').onclick = () => changePage(page + 1);
   upload.onclick = () => picker.click();
   q<HTMLButtonElement>('[data-close]').onclick = () => dialog.close();
   const move = (offset: number) => show(memoryIndex(active, offset, entries.length));
   q<HTMLButtonElement>('[data-prev]').onclick = () => move(-1);
   q<HTMLButtonElement>('[data-next]').onclick = () => move(1);
   dialog.onclose = () => {
-    root.classList.remove('lightbox-open');
+    actions.pause(false);
     opener.focus();
   };
   dialog.onkeydown = (event) => {
@@ -230,8 +251,9 @@ export function mountGiftUI(panel: HTMLElement, actions: GiftActions) {
     ].filter(Boolean).join(' '));
     if (added) {
       render();
-      showEditor();
-      changePage(Math.floor((entries.length - 1) / 8));
+      setEditor(false);
+      actions.mode(true);
+      actions.update(entries);
     }
   };
 
@@ -242,7 +264,6 @@ export function mountGiftUI(panel: HTMLElement, actions: GiftActions) {
 
   render();
   setMode(false);
-  changePage(0);
 
   return {
     setProgress(value: number) {

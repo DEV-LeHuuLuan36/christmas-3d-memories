@@ -150,7 +150,9 @@ progress {
   bottom: 5.6rem;
   width: min(30rem, calc(100vw - 1.5rem));
   max-height: min(54vh, 27rem);
-  overflow: auto;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
   padding: 1rem;
   border: 1px solid rgb(243 213 155 / 26%);
   border-radius: 1.1rem;
@@ -161,11 +163,16 @@ progress {
 .gallery-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; }
 .gallery-heading h2 { margin: .1rem 0 .8rem; color: var(--warm); font: 400 1.35rem/1.1 "Iowan Old Style", Georgia, serif; }
 .eyebrow { margin: 0; color: var(--champagne); font-size: .62rem; letter-spacing: .14em; text-transform: uppercase; }
-#gift-gallery [data-memories] { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .45rem; }
-#gift-gallery [data-memories] button { border-radius: .7rem; padding: .55rem .65rem; text-align: left; }
-#gift-gallery [data-memories] button span { display: block; margin-bottom: .16rem; color: var(--champagne); font-size: .62rem; }
-.paging { display: flex; align-items: center; justify-content: center; gap: .55rem; margin: 0 0 .65rem; color: var(--muted); font-size: .72rem; }
-.paging button { padding: .24rem .6rem; }
+[data-memories] { display: grid; grid-template-columns: minmax(0,1fr); }
+.album-row { display: grid; grid-template-columns: 44px minmax(0,1fr) auto auto; align-items: center; gap: .4rem; padding: .4rem 0; border-top: 1px solid rgb(243 213 155 / 13%); }
+.album-row img { width: 44px; height: 44px; object-fit: cover; border-radius: .4rem; }
+.album-row button { padding: .45rem .55rem; }
+.album-preview { min-width: 0; text-align: left; border: 0; border-radius: .4rem; background: transparent; }
+.album-preview strong, .album-preview small { display:block; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.album-preview small, .album-count { color:var(--muted); font-size:.72rem; }
+.album-form { display:flex; flex-wrap:wrap; gap:.4rem; padding:.5rem 0; }
+.album-form input { width:100%; min-width:0; padding:.45rem; font:inherit; }
+[data-tree] { margin-left:.4rem; padding:.3rem .65rem; }
 dialog {
   position: fixed;
   z-index: 10;
@@ -181,8 +188,7 @@ dialog {
   background: #0b1424;
   box-shadow: 0 2rem 7rem rgb(0 0 0 / 72%);
 }
-dialog[open] { pointer-events: none; }
-dialog[open] > * { pointer-events: auto; }
+dialog { max-height: 90svh; overflow-y: auto; overflow-wrap: anywhere; }
 dialog::backdrop { background: rgb(2 5 11 / 74%); backdrop-filter: blur(5px); }
 .lightbox-actions { display: flex; justify-content: flex-end; gap: .45rem; }
 .memory-image { display: grid; min-height: 12rem; margin: .5rem 0 1rem; place-items: center; background: #172238; }
@@ -203,5 +209,4 @@ dialog > .gift-actions { display: flex; width: 100%; margin-top: 1rem; border: 0
   .gift-actions button { min-width: 0; padding: .62rem .48rem; font-size: .69rem; }
   .gift-status { bottom: calc(4.9rem + env(safe-area-inset-bottom)); }
   #gift-gallery { right: .75rem; bottom: calc(5.3rem + env(safe-area-inset-bottom)); width: calc(100vw - 1.5rem); }
-  #gift-gallery [data-memories] { grid-template-columns: 1fr 1fr; }
 }

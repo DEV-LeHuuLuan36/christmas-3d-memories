@@ -1,7 +1,7 @@
 import * as T from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import type {MemoryDefinition} from '../config';
-import {contactSheet} from '../gallery/sheet';
+import {photoRain} from '../gallery/sheet';
 import {winterLights} from './lights';
 
 type IntroPhase = 'build' | 'glow' | 'reset' | 'paused';
@@ -11,7 +11,7 @@ type DebugState = {
   cycleCount: number;
   mode: 'tree' | 'gallery';
   photoCount: number;
-  fallingPhotos: ReturnType<ReturnType<typeof contactSheet>['getDebugPhotos']>;
+  fallingPhotos: ReturnType<ReturnType<typeof photoRain>['getDebugPhotos']>;
 };
 
 declare global {
@@ -24,7 +24,8 @@ export interface SceneExperience {
   replay(): void;
   setGallery(open: boolean): void;
   setEffects(enabled: boolean): void;
-  setMemories(items: MemoryDefinition[], page: number): void;
+  setMemories(items: MemoryDefinition[]): void;
+  pauseRain(paused: boolean): void;
   dispose(): void;
 }
 
@@ -69,8 +70,9 @@ export function mountExperience(
   const lights = winterLights();
   scene.add(lights.root);
   scene.add(camera);
-  const sheet = contactSheet(camera);
-  initial.forEach((memory) => sheet.add(memory));
+  const sheet = photoRain(camera);
+  sheet.setMemories(initial);
+  let rainPaused = false;
 
   const ray = new T.Raycaster();
   const pointer = new T.Vector2();
@@ -92,23 +94,27 @@ export function mountExperience(
   const activePointers = new Set<number>();
 
   const updateDebug = () => {
-    const bounds = canvas.getBoundingClientRect();
     window.__CHRISTMAS_DEBUG__ = {
       phase: currentPhase,
       buildProgress: currentProgress,
       cycleCount: currentCycle,
       mode: targetMorph > .5 ? 'gallery' : 'tree',
       photoCount: memoryCount,
-      fallingPhotos: sheet.getDebugPhotos({
-        left: bounds.left,
-        top: bounds.top,
-        width: bounds.width,
-        height: bounds.height,
-      }),
+      get fallingPhotos() { return sheet.getDebugPhotos(canvas.getBoundingClientRect()); },
     };
   };
 
+  const aim = (event: PointerEvent) => {
+    const bounds = canvas.getBoundingClientRect();
+    pointer.set(
+      ((event.clientX - bounds.left) / bounds.width) * 2 - 1,
+      -((event.clientY - bounds.top) / bounds.height) * 2 + 1,
+    );
+    ray.setFromCamera(pointer, camera);
+  };
+  const clearHover = () => sheet.hover();
   const onPointerMove = (event: PointerEvent) => {
+    if (targetMorph && !rainPaused && event.pointerType === "mouse") { aim(event); sheet.hover(sheet.pick(ray)); }
     if (down && Math.hypot(event.clientX - down.x, event.clientY - down.y) > 8) down = undefined;
   };
   const onCancel = (event: PointerEvent) => {
@@ -127,22 +133,18 @@ export function mountExperience(
       down = undefined;
       return;
     }
-    const bounds = canvas.getBoundingClientRect();
-    pointer.set(
-      ((event.clientX - bounds.left) / bounds.width) * 2 - 1,
-      -((event.clientY - bounds.top) / bounds.height) * 2 + 1,
-    );
-    ray.setFromCamera(pointer, camera);
+    aim(event);
     const index = targetMorph > .5 ? sheet.pick(ray) : undefined;
     if (index !== undefined) {
       onPick(index);
     } else if (targetMorph < .5 && ray.intersectObject(lights.hitbox, false).length) {
       targetMorph = 1;
       onMode(true);
-      sheet.show(sheet.page(), performance.now() / 1000);
+      sheet.restart();
     }
     down = undefined;
   };
+  canvas.addEventListener('pointerleave', clearHover);
   canvas.addEventListener('pointermove', onPointerMove);
   canvas.addEventListener('pointercancel', onCancel);
   canvas.addEventListener('pointerdown', onPointerDown);
@@ -210,9 +212,10 @@ export function mountExperience(
       reduced ? 1000 : 4,
       Math.min(.15, (now - last) / 1000),
     );
+    const dt = Math.min(.15,Math.max(0,(now-last)/1000));
     last = now;
-    lights.update(time, intro, morph, camera, glow, currentPhase !== 'glow');
-    sheet.update(time, morph, reduced || !motionEnabled);
+    lights.update(time, T.MathUtils.lerp(intro,1,morph), morph, camera, glow, currentPhase !== 'glow');
+    sheet.update(dt, Boolean(targetMorph), reduced || !motionEnabled, rainPaused);
     controls.update();
     updateDebug();
     renderer.render(scene, camera);
@@ -221,11 +224,12 @@ export function mountExperience(
   requestAnimationFrame(frame);
 
   return {
-    setMemories(items, page) {
+    setMemories(items) {
       memoryCount = items.length;
-      sheet.setMemories(items, page);
+      sheet.setMemories(items);
       updateDebug();
     },
+    pauseRain(paused) { rainPaused = paused; clearHover(); },
     replay() {
       cycleStart = performance.now();
       currentCycle = 0;
@@ -252,8 +256,9 @@ export function mountExperience(
       updateDebug();
     },
     setGallery(open) {
+      if (open && !targetMorph) sheet.restart();
       targetMorph = open ? 1 : 0;
-      if (open) sheet.show(sheet.page(), performance.now() / 1000);
+      clearHover();
       onMode(open);
       updateDebug();
     },
@@ -261,6 +266,7 @@ export function mountExperience(
       disposed = true;
       delete window.__CHRISTMAS_DEBUG__;
       observer.disconnect();
+      canvas.removeEventListener('pointerleave', clearHover);
       canvas.removeEventListener('pointermove', onPointerMove);
       canvas.removeEventListener('pointercancel', onCancel);
       canvas.removeEventListener('pointerdown', onPointerDown);

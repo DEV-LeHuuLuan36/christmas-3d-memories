@@ -71,9 +71,9 @@ test('tree hitbox opens real 3D falling photos and uploaded photos', async ({pag
   await expect.poll(async () => (await readDebug(page)).mode, {timeout: 3000}).toBe('gallery');
   const opened = await readDebug(page);
   expect(opened.fallingPhotos.length).toBeGreaterThan(0);
-  expect(opened.fallingPhotos.some((photo) => photo.visible)).toBeTruthy();
+  await expect.poll(async () => (await readDebug(page)).fallingPhotos.some(p => p.visible)).toBeTruthy();
 
-  const firstVisible = opened.fallingPhotos.find((photo) => photo.visible)!;
+  const firstVisible = (await readDebug(page)).fallingPhotos.find((photo) => photo.visible)!;
   await page.waitForTimeout(350);
   const falling = await readDebug(page);
   const samePhoto = falling.fallingPhotos.find((photo) => photo.index === firstVisible.index) ?? falling.fallingPhotos[0];
@@ -101,28 +101,23 @@ test('tree hitbox opens real 3D falling photos and uploaded photos', async ({pag
   await expect.poll(async () => (await readDebug(page)).fallingPhotos.length, {timeout: 3000}).toBeGreaterThan(0);
 
   const canvasBox = (await scene.boundingBox())!;
-  const photo = await expect.poll(async () => {
-    const snapshot = await readDebug(page);
-    return snapshot.fallingPhotos.find((item) => item.visible
-      && item.screenX !== undefined
-      && item.screenY !== undefined
-      && item.screenY > canvasBox.y
-      && item.screenY < canvasBox.y + canvasBox.height);
-  }, {timeout: 3000}).toBeTruthy().then(async () => {
-    const snapshot = await readDebug(page);
-    return snapshot.fallingPhotos.find((item) => item.visible
-      && item.screenX !== undefined
-      && item.screenY !== undefined
-      && item.screenY > canvasBox.y
-      && item.screenY < canvasBox.y + canvasBox.height)!;
-  });
-
-  await page.mouse.click(photo.screenX!, photo.screenY!);
+  let photo: FallingPhoto | undefined;
+  await expect.poll(async () => {
+    photo = (await readDebug(page)).fallingPhotos.find(item => item.index === beforeUpload && item.visible
+      && item.screenY! > canvasBox.y + 12 && item.screenY! < canvasBox.y + canvasBox.height - 12);
+    return Boolean(photo);
+  }, {timeout: 6000}).toBeTruthy();
+  await page.mouse.click(photo!.screenX!, photo!.screenY!);
   await expect(page.locator('dialog')).toBeVisible();
+  const held = (await readDebug(page)).fallingPhotos[beforeUpload].y;
+  await page.waitForTimeout(400);
+  expect((await readDebug(page)).fallingPhotos[beforeUpload].y).toBe(held);
+  await page.locator('[data-close]').click();
+  await expect.poll(async () => (await readDebug(page)).fallingPhotos[beforeUpload].y).toBeLessThan(held-.05);
   expect(errors).toEqual([]);
 
   const effect = page.locator('[data-effect]');
-  await page.locator('[data-gallery-close]').click();
+  await page.locator('[data-tree]').click();
   await effect.click();
   await expect(page.locator('.gift-status')).toHaveClass(/is-visible/);
   await expect(page.locator('.gift-status')).not.toHaveClass(/is-visible/, {timeout: 3500});
@@ -158,7 +153,7 @@ test('existing controls and lightbox remain usable', async ({page}) => {
 
   await edit.click();
   await expect(page.locator('#gift-gallery')).toBeVisible();
-  const buttons = page.locator('[data-memories] button');
+  const buttons = page.locator('.album-preview');
   await expect(buttons).toHaveCount(8);
   await buttons.first().click();
   const dialog = page.locator('dialog');
@@ -177,4 +172,52 @@ test('existing controls and lightbox remain usable', async ({page}) => {
   await sound.click();
   await expect(sound).toHaveAttribute('aria-pressed', 'false');
   expect(errors).toEqual([]);
+});
+
+test('rain crosses the bottom and falls again from above', async ({page}) => {
+  await page.goto('./');
+  await page.locator('#scene').click();
+  const firstY = async () => (await readDebug(page)).fallingPhotos[0]?.y;
+  await expect.poll(firstY, {timeout: 30000}).toBeLessThan(-1);
+  await expect.poll(firstY, {timeout: 15000}).toBeGreaterThan(1);
+  const top = await firstY();
+  await expect.poll(firstY).toBeLessThan(top - .15);
+  await page.getByRole('button', {name:'Quay lại cây thông'}).click();
+  await expect.poll(async () => (await readDebug(page)).mode).toBe('tree');
+});
+
+test('album editor deletes a thumbnail and its actual mesh without overflow', async ({page}) => {
+  await page.goto('./');
+  await page.locator('#scene').click();
+  await page.locator('[data-edit]').click();
+  const panel = page.locator('#gift-gallery');
+  const thumbs = panel.locator('img');
+  await expect(thumbs).toHaveCount(8);
+  expect(await thumbs.first().evaluate(el => el.naturalWidth)).toBeGreaterThan(0);
+  await expect.poll(() => panel.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await panel.getByRole('button', {name:'Xóa', exact:true}).first().click();
+  await expect(thumbs).toHaveCount(7);
+  await expect.poll(async () => (await readDebug(page)).fallingPhotos.length).toBe(7);
+});
+
+test('upload from tree leads the rain and a long filename stays inside the editor', async ({page}) => {
+  await page.goto('./');
+  const name = '1795596757292_'.repeat(12);
+  const png = await page.evaluate(() => document.createElement('canvas').toDataURL().split(',')[1]);
+  await page.locator('input[type=file]').setInputFiles({name: `${name}.png`, mimeType:'image/png', buffer:Buffer.from(png,'base64')});
+  await expect.poll(async () => (await readDebug(page)).fallingPhotos[8]?.visible, {timeout:2000}).toBe(true);
+  await page.locator('[data-edit]').click();
+  const panel = page.locator('#gift-gallery');
+  const row = panel.locator('.album-row').last();
+  await expect(row.locator('strong')).toHaveText(name);
+  expect(await row.locator('strong').evaluate(el => el.scrollWidth > el.clientWidth && getComputedStyle(el).textOverflow === 'ellipsis')).toBe(true);
+  expect(await panel.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await row.getByRole('button', {name:'Sửa'}).click();
+  await panel.getByLabel('Chú thích').fill('Đêm Giáng sinh');
+  await panel.getByLabel('Ngày', {exact:true}).fill('24/12/2026');
+  await panel.getByRole('button', {name:'Lưu'}).click();
+  await expect(row.locator('small')).toHaveText('24/12/2026 · Đêm Giáng sinh');
+  await row.getByRole('button', {name:'Xóa'}).click();
+  await expect(panel.locator('.album-row')).toHaveCount(8);
+  await expect.poll(async () => (await readDebug(page)).fallingPhotos.length).toBe(8);
 });

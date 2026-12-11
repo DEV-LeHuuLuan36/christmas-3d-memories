@@ -70,7 +70,7 @@ export function winterLights() {
             float a = (1. - grow) * 3.8 + uTime * .06;
             p.xz = mat2(cos(a), sin(a), -sin(a), cos(a)) * p.xz * (1. + (1. - grow) * .55);
             p.y -= (1. - grow) * .55;
-            p = mix(p, field, uMorph);
+            p = mix(p, field, .09 * uMorph);
             opacity = grow * (.47 + .52 * factor.z) * (.93 + .07 * sin(factor.x * 82. + uTime))
               * (1. - uMorph * .51) * (1. + uGlow * .28);
             s = (.025 + .044 * pow(factor.y, 3.)) * (1. + uGlow * .18);

@@ -1,197 +1,116 @@
 import * as T from 'three';
 import type {MemoryDefinition} from '../config';
 
-export type FallingPhotoDebug = {
-  index: number;
-  y: number;
-  visible: boolean;
-  screenX?: number;
-  screenY?: number;
-};
+const random = T.MathUtils.randFloat;
+function makeCard(memory: MemoryDefinition) {
+  const geometry = new T.PlaneGeometry(1, 1);
+  const material = new T.MeshBasicMaterial({color: '#eee8d9', toneMapped: false, fog: false});
+  const mesh = new T.Mesh(geometry, material);
+  const image = new Image();
+  image.onload = () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 256;
+    canvas.height = 280;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.fillStyle = '#eee8d9';
+    ctx.fillRect(0, 0, 256, 280);
+    const side = Math.min(image.naturalWidth, image.naturalHeight);
+    ctx.drawImage(image, (image.naturalWidth-side)/2, (image.naturalHeight-side)/2, side, side, 8, 8, 240, 240);
+    material.map = new T.CanvasTexture(canvas);
+    material.map.colorSpace = T.SRGBColorSpace;
+    material.color.set(0xffffff);
+    material.needsUpdate = true;
+  };
+  image.src = memory.imageUrl;
+  return {mesh, id: memory.id, depth: random(3.9, 5.3), speed: random(.45,.85), phase: random(0,2*Math.PI),
+    freq: random(.45,.85), amp: random(.045,.09), lane: 0, stagger: 0, age: 0, fresh: true,
+    dispose() { image.onload = null; mesh.removeFromParent(); material.map?.dispose(); material.dispose(); geometry.dispose(); },
+  };
+}
 
-type Card = {
-  group: T.Group;
-  face: T.Mesh<T.PlaneGeometry, T.MeshBasicMaterial>;
-  index: number;
-  aspect: number;
-  visibility: number;
-  target: T.Vector3;
-};
-
-export function contactSheet(camera: T.PerspectiveCamera) {
+type Card = ReturnType<typeof makeCard>;
+export function photoRain(camera: T.PerspectiveCamera) {
   const root = new T.Group();
+  root.visible = false;
   camera.add(root);
-  const plane = new T.PlaneGeometry(1, 1);
-  const frameMaterial = new T.MeshBasicMaterial({
-    color: '#eee8d9',
-    toneMapped: false,
-    transparent: true,
-    opacity: 0.92,
-  });
-  let photos: MemoryDefinition[] = [];
-  let page = 0;
-  let born = 0;
-  let generation = 0;
-  let alive = true;
-  let lastTime = 0;
-  let lastMorph = 0;
-  const cards: Card[] = [];
+  let cards: Card[] = [];
+  let hover: number | undefined;
+  const view = new T.Vector2();
 
-  function clear() {
-    generation++;
-    for (const card of cards) {
-      card.face.material.map?.dispose();
-      card.face.material.dispose();
-      card.group.traverse((object) => {
-        if (object instanceof T.Mesh && object !== card.face) {
-          const material = object.material;
-          if (Array.isArray(material)) material.forEach((item) => item.dispose());
-          else material.dispose();
-        }
-      });
-      root.remove(card.group);
-    }
-    cards.length = 0;
-  }
-
-  function show(nextPage: number, time: number) {
-    clear();
-    page = nextPage;
-    born = time;
-    lastTime = time;
-    lastMorph = 0;
-    const currentGeneration = generation;
-    photos.slice(page * 8, page * 8 + 8).forEach((photo, offset) => {
-      const group = new T.Group();
-      const back = new T.Mesh(plane, frameMaterial.clone());
-      const face = new T.Mesh(
-        plane,
-        new T.MeshBasicMaterial({color: '#26384a', toneMapped: false}),
-      );
-      back.scale.set(1, 1.18, 1);
-      face.position.z = 0.012;
-      group.userData.index = page * 8 + offset;
-      group.add(back, face);
-      root.add(group);
-      const card: Card = {
-        group,
-        face,
-        index: page * 8 + offset,
-        aspect: 0.83,
-        visibility: 0,
-        target: new T.Vector3(),
-      };
-      cards.push(card);
-      new T.TextureLoader().load(photo.imageUrl, (texture) => {
-        if (!alive || currentGeneration !== generation) {
-          texture.dispose();
-          return;
-        }
-        texture.colorSpace = T.SRGBColorSpace;
-        card.aspect = texture.image.width / texture.image.height || 0.83;
-        face.material.map = texture;
-        face.material.color.set(0xffffff);
-        face.material.needsUpdate = true;
-      });
+  function stage(batch: Card[]) {
+    batch.forEach((card,i) => {
+      // Interleave left and right lanes so successive arrivals don't form a column.
+      const lane = Math.floor(i/2) + (i%2)*Math.ceil(batch.length/2);
+      card.lane = 2*(lane + random(.25,.75))/batch.length - 1;
+      card.fresh = true;
+      card.stagger = i*.42;
     });
   }
-
+  function respawnLane(card: Card) {
+    const neighbors = cards.filter(c => c !== card && c.mesh.position.y > 0);
+    let best = random(-1,1), clearance = -1;
+    for (let i=0; i<8; i++) {
+      const lane = random(-1,1);
+      const gap = neighbors.reduce((d,c) => Math.min(d,Math.abs(c.lane-lane)),2);
+      if (gap > clearance) { best = lane; clearance = gap; }
+    }
+    return best;
+  }
   return {
-    root,
-    add(memory: MemoryDefinition) {
-      photos.push(memory);
-    },
-    setMemories(items: MemoryDefinition[], nextPage: number) {
-      photos = items;
-      show(Math.min(nextPage, Math.max(0, Math.ceil(photos.length / 8) - 1)), performance.now() / 1000);
-    },
-    show,
-    page: () => page,
-    count: () => Math.ceil(photos.length / 8),
-    update(time: number, morph: number, instant = false) {
-      lastTime = time;
-      lastMorph = morph;
-      root.visible = morph > 0.02;
-      if (!root.visible) return;
-
-      const aspect = camera.aspect;
-      const columns = aspect < 0.82 ? 2 : 4;
-      const rows = Math.ceil(cards.length / columns);
-      const depth = 5.9;
-      const viewHeight = 2 * depth * Math.tan(camera.fov * Math.PI / 360);
-      const viewWidth = viewHeight * aspect;
-      const gapX = Math.min(viewWidth * 0.82 / columns, viewHeight * 0.42);
-      const gapY = Math.min(viewHeight * 0.82 / Math.max(1, rows), gapX * 1.42);
-      const size = Math.min(gapX * (columns === 2 ? 0.9 : 0.82), gapY * 0.76);
-      const startY = viewHeight * 0.78;
-
-      cards.forEach((card, index) => {
-        const delay = index * 0.32;
-        const fall = instant
-          ? 1
-          : T.MathUtils.smoothstep(time - born, delay, delay + 1.7);
-        const visibility = instant ? morph : Math.min(fall, morph);
-        card.visibility = visibility;
-        const row = Math.floor(index / columns);
-        const countInRow = Math.min(columns, cards.length - row * columns);
-        const normalizedX = index % columns - (countInRow - 1) / 2;
-        const targetY = (rows - 1) / 2 - row;
-        const targetX = normalizedX * gapX;
-        const targetZ = -depth - 0.12 * Math.cos(index);
-        const drift = Math.sin(time * 0.55 + index * 1.7) * 0.025;
-        const spiral = (1 - visibility) * (0.32 + 0.12 * Math.sin(index));
-        const angle = index * 1.7 + (time - born) * 2.05;
-        const width = Math.min(0.94, 1.04 * card.aspect);
-
-        card.target.set(targetX, targetY * gapY, targetZ);
-        card.face.scale.set(width, width / card.aspect, 1);
-        card.group.scale.setScalar(size * (0.78 + 0.22 * visibility));
-        card.group.position.set(
-          targetX + Math.cos(angle) * spiral + drift,
-          startY + (targetY * gapY - startY) * visibility + Math.sin(angle) * spiral * 0.3,
-          targetZ + Math.sin(angle) * spiral * 0.65,
-        );
-        // Cards are camera children, so they stay front-facing while retaining a tiny paper tilt.
-        card.group.rotation.set(
-          0.018 * Math.sin(time * 0.7 + index),
-          0.018 * Math.cos(time + index),
-          0.035 * Math.sin(time * 0.45 + index),
-        );
-        card.group.visible = root.visible && visibility > 0.001;
+    setMemories(items: MemoryDefinition[]) {
+      const previous = new Map(cards.map(card => [card.id,card]));
+      const added: Card[] = [];
+      cards = items.map((item,index) => {
+        let card = previous.get(item.id);
+        if (card) previous.delete(item.id);
+        else { card = makeCard(item); root.add(card.mesh); added.push(card); }
+        card.mesh.userData.index = index;
+        return card;
       });
+      previous.forEach(card => card.dispose());
+      stage(added);
+      hover = undefined;
     },
-    getDebugPhotos(viewport?: {left: number; top: number; width: number; height: number}): FallingPhotoDebug[] {
-      return cards.map((card) => {
-        const world = card.group.getWorldPosition(new T.Vector3());
-        const projected = world.clone().project(camera);
-        const result: FallingPhotoDebug = {
-          index: card.index,
-          y: world.y,
-          visible: root.visible && card.group.visible,
-        };
-        if (viewport) {
-          result.screenX = viewport.left + ((projected.x + 1) / 2) * viewport.width;
-          result.screenY = viewport.top + ((1 - projected.y) / 2) * viewport.height;
+    restart() { stage(cards); },
+    hover(index?: number) { hover = index; },
+    update(dt: number, open: boolean, still: boolean, paused: boolean) {
+      root.visible = open;
+      if (!open || paused) return;
+      cards.forEach((card,index) => {
+        camera.getViewSize(card.depth, view);
+        const width = Math.min(view.x*.14,view.y*.145);
+        const half = view.y/2, bottom = -half-width*.65;
+        const mesh = card.mesh;
+        if (card.fresh) {
+          mesh.position.y = still ? half * (.8-1.6*((index*.618)%1)) : half + card.stagger;
+          card.fresh = false;
         }
-        return result;
+        const delta = still ? 0 : dt * (hover === index ? .08 : 1);
+        card.age += delta;
+        mesh.position.y -= card.speed * delta;
+        if (mesh.position.y < bottom) {
+          mesh.position.y = half + random(.5,2.5);
+          card.lane = respawnLane(card);
+        }
+        const angle = card.age*card.freq + card.phase;
+        mesh.position.x = card.lane*Math.max(0,(view.x-width*1.25)/2-card.amp) + Math.sin(angle)*card.amp;
+        mesh.position.z = -card.depth;
+        mesh.rotation.set(0, .12*Math.cos(angle), .14*Math.sin(angle));
+        const size = width*(hover === index ? 1.12 : 1);
+        mesh.scale.set(size,size*280/256,1);
       });
     },
-    pick(ray: T.Raycaster) {
-      if (!root.visible) return;
-      const hit = ray.intersectObjects(root.children, true)[0];
-      let object: T.Object3D | undefined = hit?.object;
-      while (object && object !== root) {
-        if (typeof object.userData.index === 'number') return object.userData.index as number;
-        object = object.parent ?? undefined;
-      }
-      return undefined;
+    getDebugPhotos(viewport: DOMRect) {
+      return cards.map(({mesh},index) => {
+        const pos = mesh.getWorldPosition(new T.Vector3()).project(camera);
+        return {index, y: mesh.position.y, visible:root.visible && Math.abs(pos.y)<=1,
+          screenX: viewport.left+(1+pos.x)*viewport.width/2, screenY:viewport.top+(1-pos.y)*viewport.height/2};
+      });
     },
-    dispose() {
-      alive = false;
-      clear();
-      frameMaterial.dispose();
-      plane.dispose();
-      camera.remove(root);
+    pick(ray: T.Raycaster): number | undefined {
+      return root.visible ? ray.intersectObjects(root.children,false)[0]?.object.userData.index : undefined;
     },
+    dispose() { cards.forEach(card => card.dispose()); root.removeFromParent(); },
   };
 }

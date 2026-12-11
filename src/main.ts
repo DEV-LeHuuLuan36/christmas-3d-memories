@@ -14,7 +14,8 @@ const ui = mountGiftUI(panel, {
   replay: () => scene?.replay(),
   mode: (open) => scene?.setGallery(open),
   effects: (enabled) => scene?.setEffects(enabled),
-  update: (items, page) => scene?.setMemories(items, page),
+  update: items => scene?.setMemories(items),
+  pause: paused => scene?.pauseRain(paused),
 });
 scene = mountExperience(
   canvas,
