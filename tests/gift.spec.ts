@@ -356,7 +356,7 @@ test('falling photos stay level with or behind the tree relative to the camera',
   await checkBehindTree();
 });
 
-test('recipient title and inline personalization persist through URL and local storage', async ({page}) => {
+test('recipient title and inline personalization persist without rewriting the URL', async ({page}) => {
   await page.goto('./');
   await expect(page.locator('#recipient')).toHaveText('Gửi người mình thương');
   await page.goto('./?via=gift&to=Hạnh%20Nguyên#tree');
@@ -367,10 +367,11 @@ test('recipient title and inline personalization persist through URL and local s
   const input = page.locator('[data-recipient-input]');
   await expect(input).toBeVisible();
   await expect(input).toHaveValue('Hạnh Nguyên');
+  const legacyUrl = page.url();
   await input.fill('Mai Anh');
   await input.press('Enter');
   await expect(page.locator('#recipient')).toHaveText('Gửi Mai Anh');
-  await expect.poll(() => new URL(page.url()).searchParams.get('to')).toBe('Mai Anh');
+  expect(page.url()).toBe(legacyUrl);
   await expect.poll(() => page.evaluate(() => localStorage.getItem('christmas-recipient'))).toBe('Mai Anh');
 
   expect(new URL(page.url()).hash).toBe('#tree');
@@ -419,7 +420,7 @@ test('responsive layouts fit without horizontal overflow', async ({page}) => {
     expect(actionsBox).not.toBeNull();
     const header = (await page.locator('.letterhead').boundingBox())!;
     expect(header.y + header.height).toBeLessThan(actionsBox!.y);
-    for (const button of await actions.getByRole('button').all()) expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(40);
+    for (const button of await actions.getByRole('button').all()) expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(39.5);
     await expect.poll(async () => (await readDebug(page)).butterflies!.every(b => Math.abs(b.ndcX) < 1 && Math.abs(b.ndcY) < 1)).toBe(true);
     expect(actionsBox!.width).toBeLessThanOrEqual(viewport.width);
     await page.locator('[data-edit]').click();

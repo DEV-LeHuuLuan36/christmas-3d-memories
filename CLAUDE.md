@@ -1,47 +1,39 @@
-# Christmas 3D Memories
+# Christmas 3D Memories — quy ước bảo trì
 
-## Product
+## Mục tiêu
+Thiệp Giáng sinh 3D cinematic minimalist chạy bằng Vite, TypeScript và Three.js thuần; tối ưu desktop/mobile, màu navy sâu, champagne gold và trắng bạc dịu. Không dùng neon, rainbow lighting, cây nón nhựa hoặc bloom quá mạnh.
 
-A static Vite + TypeScript + Three.js Christmas memory gift for GitHub Pages. Keep the experience cinematic, minimal, warm, and legible on mobile.
+## Kiến trúc bất biến
+- Chỉ có **một cảnh Three.js**. Cây thông hạt vàng champagne xoắn ốc, ngôi sao đỉnh, tuyết hai lớp parallax và đàn bướm đa sắc luôn ở trung tâm; vòng lặp dựng từ gốc lên ngọn, phát sáng khoảng 4 giây rồi lặp lại.
+- Cây thông **không bao giờ morph, bẹp, biến thành đĩa/ngân hà hoặc bị ẩn** vì trạng thái album. `isPhotosVisible` chỉ điều khiển ảnh; `photoEffectMode` chỉ nhận `'orbit' | 'fall'`.
+- `orbit`: Polaroid rải bằng golden angle quanh cây, bob nhẹ, luôn nhìn về camera.
+- `fall`: Polaroid rơi liên tục với `fallY -= fallSpeed * dt`, wrap ở đáy, sway ngang và depth không âm theo camera để nằm ngang bằng hoặc phía sau cây. Không để `lerp` tĩnh kéo ngược `y`; chỉ blend ngắn khi đổi mode.
+- Pure Image Zoom Lightbox chỉ hiển thị một `<img>`, nền blur tối, không caption/nút/modal chrome; đóng bằng click hoặc `Esc`, tạm dừng riêng mô phỏng ảnh.
 
-## Architecture
+## UI và dữ liệu
+- Tiêu đề là `Giáng sinh vui vẻ`; dòng `Gửi <tên>` sửa inline và **không ghi query vào URL**.
+- Thanh đáy đúng 3 nút, theo thứ tự: `Nhạc`, `Chỉnh sửa album`, `Hiệu ứng`.
+- Album là single source of truth dùng chung cho panel và cảnh 3D. Tối đa 20 ảnh; thêm/xóa/cập nhật phải phản ánh ngay ở cả hai nơi. Ảnh demo có `isDefault: true`; `Xóa ảnh mẫu` chỉ xóa demo.
+- Ảnh người dùng chỉ ở local sau khi chọn. Chỉ nút `Chia sẻ link` mới upload Cloudinary Unsigned; khi đó tạo manifest Raw `{to, m, p}` và link gọn `?g=<id>`. Trang mở bình thường không có query; vẫn đọc tương thích `?to=...&m=...&p=...`.
+- `src/config.ts` là nơi tập trung tên mặc định, lời chúc, nhạc, giới hạn 20 ảnh và Cloudinary preset. Ảnh demo nằm trong `public/photos/`.
 
-- `src/config.ts` sets personalization defaults. The editable recipient uses `?to=` before local storage and falls back to the configured name.
-- `src/scene/` owns Three.js scene systems and renderable lifecycle.
-- `src/gallery/` owns memory models, textures, cards, and focus behavior.
-- `src/ui/` owns DOM controls and accessibility.
-- `src/main.ts` wires state and the animation loop.
-- `public/photos/` contains demo assets and is the replacement location for real photos.
+## Cấu trúc và hiệu năng
+- `src/main.ts`: wiring state duy nhất, scene và UI.
+- `src/scene/`: cây, tuyết, bướm, ánh sáng và vòng lặp render.
+- `src/gallery/`: ảnh, texture, Polaroid, orbit/fall và chia sẻ.
+- `src/ui/`: controls, album editor, recipient và lightbox.
+- `public/photos/`: asset demo; `.github/workflows/deploy.yml`: GitHub Pages.
+- Pixel ratio tối đa 2, resize ảnh trước khi tạo texture, ảnh dùng `MeshBasicMaterial`/sRGB và không nhận bloom. Dispose geometry/material/texture/renderer khi xóa hoặc teardown.
+- Giữ camera responsive, `controls.minDistance` khoảng 32% khoảng cách fit mặc định, `100dvh`, hỗ trợ touch và phân biệt tap với kéo OrbitControls.
 
-## Single-scene contract: permanent tree, independent photos
+## Kiểm tra và phát hành
+Trước khi commit/push chạy đủ:
 
-- The champagne cone, guiding spiral, star, butterflies and snow run their original uninterrupted winter animation. Never pass photo state into the particle shader, flatten the canopy, or replace the tree. The reveal/glow cycle is independent of album interactions.
-- Keep `isPhotosVisible` (initially false) independent of `photoEffectMode` (`orbit` by default, or `fall`). A tree tap only toggles visibility; hide over 0.5 s. Dragging OrbitControls is not a tap. The effect button switches mode and shows photos even from hidden.
-- Orbit: golden-angle slots, 15–85% canopy height, outside the canopy with clearance, 0.28 rad/s and gentle vertical bob. Fall: shuffled vertical slots across the viewport plus a reserve, lateral sway and 0.36–0.58 units/s. Recycle above the highest remaining card with 1.4–2.0 clearance on the opposite side. Integrate independent fallY in seconds (step ≤ 0.05 s) even with reduced motion; pause only for image zoom. Blend into fall for 0.35 s and orbit for 0.5 s.
-- Fall lanes are camera-relative: reproject lateral sway and nonnegative depth (0–3.2) into XZ every frame, including during the mode blend and after recycling. Draw rain behind the transparent tree. Orbit remains independent.
-- Seed 20 butterflies across inner canopy and outer rings. Sample each angle, height, signed speed, bob, wing phase and scale independently; initialize their poses before the first frame. Use stratified pastel HSL hues, signed 0.07–0.15 rad/s orbits, 0.35–0.65 bob and 3–4.8 wing rates.
-- Pick photos before the tree cone. The image-only lightbox pauses the photo simulation alone. Music, album editor and photo mode (in that order) are the only bottom controls. Uploads show photos in the selected mode. The scene and editor share the session album in `src/main.ts`; removing demos never removes uploads.
+```text
+npx tsc --noEmit
+npm run build
+npm test
+git diff --check
+```
 
-## Visual rules
-
-- Use deep navy backgrounds, champagne gold, pearl white, and restrained ice/blush accents.
-- Avoid neon colors, rainbow lighting, excessive bloom, plastic cone trees, and dense particles.
-- Keep images readable: image materials must not receive bloom.
-- Prefer motion that is slow, intentional, and smooth.
-
-## Performance rules
-
-- Fit the tree responsively; allow zoom down to 32% of each viewport’s default distance; preserve orbit direction on resize. Reserve safe areas and size the root with `100dvh`.
-- Cap renderer pixel ratio at 2.
-- Reduce particle counts on small screens.
-- Resize uploaded images before making WebGL textures.
-- Dispose geometries, materials, textures, and composers when systems are removed.
-- Test the real browser at desktop and mobile sizes before completion.
-
-## Delivery rules
-
-- Public Pages deployment is authorized. Build with the repository subpath.
-- Limit albums to 20 including demos. Local selection must not upload. Explicit sharing is the only upload trigger; retain returned IDs in session, shorten with a bounded timeout and always offer a copyable link. Never persist shared photo IDs across visits to the bare URL.
-- Do not commit secrets or personal data.
-- Keep GitHub Pages deployment in `.github/workflows/deploy.yml` using official actions.
-- Run the production build and browser interaction checks before creating the private repository.
+Deploy dùng GitHub Pages Actions trên `main`, base Vite là `/christmas-3d-memories/`. Không commit secret, dữ liệu riêng tư, `.claude/` hoặc file nháp nội bộ.
