@@ -47,6 +47,8 @@ Kéo để xoay camera, chạm vào cây để hiện/ẩn album. Bấm một kh
 ## Cấu trúc thư mục
 
 ```text
+index.html               Khung trang và chữ ký tác giả
+src/styles.css           Bố cục responsive, thanh điều khiển và lightbox
 public/photos/           Ảnh demo SVG
 public/audio/            Nhạc nền tùy chọn
 src/config.ts            Tên, lời chúc, nhạc, ảnh mẫu, Cloudinary và giới hạn album
@@ -54,8 +56,8 @@ src/main.ts              Wiring state album, UI và scene
 src/scene/               Cây thông, tuyết, bướm, ánh sáng, render loop
 src/gallery/             Texture, Polaroid, orbit/fall, lightbox data và sharing
 src/ui/                  Thanh điều khiển, album editor, recipient, lightbox
- tests/                  Playwright tests
-.github/workflows/       GitHub Pages deployment
+tests/                   Kiểm thử Playwright trên desktop và mobile
+.github/workflows/deploy.yml  Kiểm tra, đóng gói và triển khai GitHub Pages
 ```
 
 ## Chạy local
@@ -78,10 +80,10 @@ npm test
 
 ## Tùy chỉnh
 
-1. **Ảnh demo:** thay các file trong `public/photos/` hoặc cập nhật danh sách `memories` trong `src/config.ts`.
+1. **Ảnh demo:** thay các file trong `public/photos/` hoặc cập nhật danh sách `memories` trong `src/config.ts`. Giữ tiền tố `import.meta.env.BASE_URL` cho đường dẫn ảnh nội bộ; không commit ảnh riêng tư.
 2. **Tên, lời chúc, nhạc:** sửa `giftConfig` trong `src/config.ts`. Có thể bỏ `audioUrl` nếu không dùng nhạc.
 3. **Chia sẻ Cloudinary:** cấu hình `cloudinaryCloudName`, `cloudinaryUploadPreset` và `maxPhotos` trong `SHARE_CONFIG`. Preset phải là **Unsigned Upload Preset** được phép upload image và raw; không đặt API secret trong frontend.
-4. **GitHub Pages:** giữ `base: '/christmas-3d-memories/'` trong `vite.config.ts`. Workflow sẽ build và deploy khi push lên `main`.
+4. **GitHub Pages:** giữ `base: '/christmas-3d-memories/'` trong `vite.config.ts`. Khi push lên `main`, workflow chỉ tải artifact và triển khai nếu TypeScript, build và toàn bộ test Playwright đều đạt.
 
 ## Quy ước phát hành
 

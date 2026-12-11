@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {snowfall} from './snow';
 
 // One draw call per particle layer. Animation lives on the GPU, not in per-frame buffers.
 export function winterLights() {
@@ -12,13 +13,12 @@ export function winterLights() {
     uPixels: {value: 700},
   };
 
-  const snowCount = {desktop: 360, mobile: 150};
-  function cloud(snow: boolean) {
-    const n = snow ? snowCount.desktop : 5200;
+  function treeCloud() {
+    const n = 5200;
     const pos: number[] = [];
     const factors: number[] = [];
     const colors: number[] = [];
-    const palette = (snow ? ['#e9f0fa', '#ccdee5'] : ['#f3d59b', '#fff1d0', '#ddd5c4', '#aa926d'])
+    const palette = ['#f3d59b', '#fff1d0', '#ddd5c4', '#aa926d']
       .map((color) => new T.Color(color));
 
     for (let i = 0; i < n; i++) {
@@ -31,9 +31,7 @@ export function winterLights() {
         ? 2.05
         : (1.25 + 0.75 * Math.sqrt(rand())) * (0.85 + 0.15 * Math.cos(2 * Math.PI * (h * 6 + 0.13 * Math.sin(a * 4)))));
 
-      pos.push(...(snow
-        ? [(rand() - 0.5) * 17, (rand() - 0.5) * 11, (rand() - 0.5) * 11]
-        : [Math.cos(angle) * radius, h * 4.8 - 2.4, Math.sin(angle) * radius]));
+      pos.push(Math.cos(angle) * radius, h * 4.8 - 2.4, Math.sin(angle) * radius);
       factors.push(h, k, rand());
       colors.push(...palette[Math.floor(rand() * palette.length)].toArray());
     }
@@ -48,7 +46,6 @@ export function winterLights() {
       transparent: true,
       depthWrite: false,
       blending: T.AdditiveBlending,
-      defines: snow ? {SNOW: 1} : {},
       vertexShader: `
         attribute vec3 factor;
         uniform float uTime, uIntro, uGlow, uPixels;
@@ -58,20 +55,13 @@ export function winterLights() {
           vec3 p = position;
           float s;
           tint = color;
-          #ifdef SNOW
-            p.y = mod(p.y + 5.5 - uTime * (.09 + factor.z * .14), 11.) - 5.5;
-            p.x += .28 * sin(uTime * .22 + factor.x * 30.);
-            opacity = (.16 + .28 * factor.y);
-            s = .024 + .022 * factor.z;
-          #else
-            float grow = smoothstep(factor.x * .84, factor.x * .84 + .16, uIntro);
-            float a = (1. - grow) * 3.8 + uTime * .06;
-            p.xz = mat2(cos(a), sin(a), -sin(a), cos(a)) * p.xz * (1. + (1. - grow) * .55);
-            p.y -= (1. - grow) * .55;
-            opacity = grow * (.47 + .52 * factor.z) * (.93 + .07 * sin(factor.x * 82. + uTime))
-              * (1. + uGlow * .28);
-            s = (.025 + .044 * pow(factor.y, 3.)) * (1. + uGlow * .18);
-          #endif
+          float grow = smoothstep(factor.x * .84, factor.x * .84 + .16, uIntro);
+          float a = (1. - grow) * 3.8 + uTime * .06;
+          p.xz = mat2(cos(a), sin(a), -sin(a), cos(a)) * p.xz * (1. + (1. - grow) * .55);
+          p.y -= (1. - grow) * .55;
+          opacity = grow * (.47 + .52 * factor.z) * (.93 + .07 * sin(factor.x * 82. + uTime))
+            * (1. + uGlow * .28);
+          s = (.025 + .044 * pow(factor.y, 3.)) * (1. + uGlow * .18);
           vec4 eye = modelViewMatrix * vec4(p, 1.);
           gl_Position = projectionMatrix * eye;
           gl_PointSize = clamp(s * uPixels / max(1., -eye.z), 1.4, 22.);
@@ -151,8 +141,9 @@ export function winterLights() {
     return {points, uniforms: guideUniforms};
   }
 
-  const tree = cloud(false);
-  const snow = cloud(true);
+  const tree = treeCloud();
+  const snow = snowfall();
+  root.add(snow.far, snow.near);
   const guide = spiralGuide();
   const hitbox = new T.Mesh(
     new T.ConeGeometry(2.45, 5.45, 28),
@@ -221,6 +212,8 @@ export function winterLights() {
     root,
     tree,
     hitbox,
+    snowState: snow.state,
+    disposeSnowTextures: snow.disposeTextures,
     butterflyPositions: (camera: T.Camera) => butterflies.map(({body, material, angularSpeed, bobFreq, wingFlapFreq}) => {
       const {x,y,z} = body.position;
       const projected = body.position.clone().project(camera);
@@ -230,10 +223,11 @@ export function winterLights() {
       uniforms.uPixels.value = height * 1.3;
       guide.uniforms.uPixels.value = height * 1.3;
       tree.geometry.setDrawRange(0, mobile ? 2600 : 5200);
-      snow.geometry.setDrawRange(0, mobile ? snowCount.mobile : snowCount.desktop);
+      snow.resize(mobile);
       guide.points.geometry.setDrawRange(0, mobile ? 240 : 420);
     },
     update(t: number, intro: number, camera: T.Camera, glow = 0, guideVisible = true) {
+      snow.update(t);
       uniforms.uTime.value = t;
       uniforms.uIntro.value = intro;
       uniforms.uGlow.value = glow;

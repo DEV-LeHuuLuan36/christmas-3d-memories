@@ -15,7 +15,7 @@ type ButterflyDebug = {
 };
 
 type DebugSnapshot = {
-  phase: 'build' | 'glow' | 'reset' | 'paused';
+  phase: 'build' | 'glow' | 'reset';
   buildProgress: number;
   cycleCount: number;
   isPhotosVisible: boolean;
@@ -26,6 +26,7 @@ type DebugSnapshot = {
   fallingPhotos: FallingPhoto[];
   butterflies?: ButterflyDebug[];
   cameraPosition?: {x:number; y:number; z:number};
+  snow?: {farCount:number; nearCount:number; farY:number; nearY:number};
 };
 
 async function readDebug(page: Page): Promise<DebugSnapshot> {
@@ -42,9 +43,29 @@ async function readDebug(page: Page): Promise<DebugSnapshot> {
       fallingPhotos: debug.fallingPhotos.map((photo) => ({...photo})),
       butterflies: debug.butterflies?.map((butterfly) => ({...butterfly})),
       cameraPosition: debug.cameraPosition ? {...debug.cameraPosition} : undefined,
+      snow: debug.snow ? {...debug.snow} : undefined,
     };
   });
 }
+
+test('reduced motion keeps the tree, snow and rain animated', async ({page}, info) => {
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await page.goto('./');
+  await expect.poll(async () => (await readDebug(page)).phase, {timeout:2000}).toBe('build');
+  const start = await readDebug(page);
+  expect(start.snow?.farCount).toBe(info.project.name === 'mobile' ? 600 : 1200);
+  expect(start.snow?.nearCount).toBe(info.project.name === 'mobile' ? 220 : 450);
+
+  await page.waitForTimeout(700);
+  const progressed = await readDebug(page);
+  expect(progressed.buildProgress).toBeGreaterThan(start.buildProgress + .08);
+  expect(progressed.snow!.farY).not.toBe(start.snow!.farY);
+  expect(progressed.snow!.nearY).not.toBe(start.snow!.nearY);
+  await expect.poll(async () => (await readDebug(page)).buildProgress, {timeout:6000}).toBe(1);
+  await page.locator('[data-effect]').click();
+  const rain = (await readDebug(page)).fallingPhotos[0];
+  await expect.poll(async () => (await readDebug(page)).fallingPhotos[0].y).toBeLessThan(rain.y - .8);
+});
 
 test('tree loop exposes build, glow and reset phases', async ({page}) => {
   await page.goto('./');
@@ -355,6 +376,35 @@ test('falling photos stay level with or behind the tree relative to the camera',
   await page.waitForTimeout(500);
   await checkBehindTree();
 });
+
+for (const viewport of [
+  {name: 'mobile narrow', width: 360, height: 640},
+  {name: 'mobile', width: 390, height: 844},
+  {name: 'tablet boundary', width: 640, height: 800},
+  {name: 'desktop', width: 1440, height: 900},
+]) {
+  test(`author credit is visible and clear of controls (${viewport.name})`, async ({page}) => {
+    await page.setViewportSize({width: viewport.width, height: viewport.height});
+    await page.goto('./');
+    const credit = page.getByRole('link', {name: 'Made by DEV-LeHuuLuan36'});
+    const actions = page.locator('.gift-actions');
+    await expect(credit).toBeVisible();
+    await expect(credit).toHaveAttribute('href', 'https://github.com/DEV-LeHuuLuan36/christmas-3d-memories');
+    await expect(credit).toHaveAttribute('target', '_blank');
+    await expect(credit).toHaveAttribute('rel', 'noopener noreferrer');
+    await expect(actions.getByRole('button')).toHaveCount(3);
+    const creditBox = await credit.boundingBox();
+    const actionsBox = await actions.boundingBox();
+    expect(creditBox).not.toBeNull();
+    expect(actionsBox).not.toBeNull();
+    expect(creditBox!.x + creditBox!.width <= viewport.width + 1).toBe(true);
+    expect(creditBox!.y + creditBox!.height <= viewport.height + 1).toBe(true);
+    const separated = creditBox!.y >= actionsBox!.y + actionsBox!.height + 4
+      || creditBox!.x >= actionsBox!.x + actionsBox!.width + 4
+      || actionsBox!.x >= creditBox!.x + creditBox!.width + 4;
+    expect(separated).toBe(true);
+  });
+}
 
 test('recipient title and inline personalization persist without rewriting the URL', async ({page}) => {
   await page.goto('./');

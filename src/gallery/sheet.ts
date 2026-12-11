@@ -139,14 +139,14 @@ export function photoDisplay(camera: T.PerspectiveCamera) {
       cards.forEach((c,i) => startCard(c,i,cards.length,mode,ranks[i],root.visible));
     },
     hover(index?: number) { hover = index; },
-    update(dt: number, active: boolean, mode: PhotoEffectMode, still: boolean, paused: boolean) {
+    update(dt: number, active: boolean, mode: PhotoEffectMode, paused: boolean) {
       if (paused || (!active && !root.visible)) return;
       alpha = T.MathUtils.clamp(alpha + (active ? 1 : -1)*dt/.5, 0, 1);
       root.visible = alpha > 0;
       refreshBounds();
       cards.forEach((card,i) => {
         const mesh = card.mesh;
-        const step = mode === 'fall' ? Math.min(dt, .05) : (still ? 0 : dt);
+        const step = mode === 'fall' ? Math.min(dt, .05) : dt;
         card.elapsed += step;
         if (mode === 'orbit') {
           card.angle += .28*step;

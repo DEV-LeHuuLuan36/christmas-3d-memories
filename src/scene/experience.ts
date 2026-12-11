@@ -4,7 +4,7 @@ import type {MemoryDefinition} from '../config';
 import {photoDisplay, type PhotoEffectMode} from '../gallery/sheet';
 import {winterLights} from './lights';
 
-type IntroPhase = 'build' | 'glow' | 'reset' | 'paused';
+type IntroPhase = 'build' | 'glow' | 'reset';
 type DebugState = {
   phase: IntroPhase;
   buildProgress: number;
@@ -15,6 +15,7 @@ type DebugState = {
   treeShape: {height:number; width:number; attributes:string[]; uniforms:string[]};
   cameraPosition: {x:number; y:number; z:number};
   butterflies: ReturnType<ReturnType<typeof winterLights>['butterflyPositions']>;
+  snow: ReturnType<ReturnType<typeof winterLights>['snowState']>;
   fallingPhotos: ReturnType<ReturnType<typeof photoDisplay>['getDebugPhotos']>;
 };
 
@@ -81,7 +82,6 @@ export function mountExperience(
 
   const ray = new T.Raycaster();
   const pointer = new T.Vector2();
-  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const buildDuration = 4000;
   const glowDuration = 4000;
   const resetDuration = 1000;
@@ -90,8 +90,8 @@ export function mountExperience(
   let currentCycle = 0;
   let isPhotosVisible = false;
   let memoryCount = initial.length;
-  let currentPhase: IntroPhase = reduced ? 'paused' : 'build';
-  let currentProgress = reduced ? 1 : 0;
+  let currentPhase: IntroPhase = 'build';
+  let currentProgress = 0;
   let disposed = false;
   let down: {x: number; y: number} | undefined;
   const activePointers = new Set<number>();
@@ -115,6 +115,7 @@ export function mountExperience(
       },
       get cameraPosition() { const {x,y,z} = camera.position; return {x,y,z}; },
       get butterflies() { return lights.butterflyPositions(camera); },
+      get snow() { return lights.snowState(); },
       get fallingPhotos() { return sheet.getDebugPhotos(canvas.getBoundingClientRect()); },
     };
   };
@@ -207,33 +208,27 @@ export function mountExperience(
     let glow = 0;
     let intro = 1;
 
-    if (reduced) {
-      currentPhase = 'paused';
+    while (now - cycleStart >= cycleDuration) {
+      cycleStart += cycleDuration;
+      currentCycle++;
+      onCycle(currentCycle);
+    }
+    const elapsed = now - cycleStart;
+    if (elapsed < buildDuration) {
+      currentPhase = 'build';
+      currentProgress = T.MathUtils.clamp(elapsed / buildDuration, 0, 1);
+      intro = currentProgress;
+    } else if (elapsed < buildDuration + glowDuration) {
+      currentPhase = 'glow';
       currentProgress = 1;
       intro = 1;
+      const glowTime = (elapsed - buildDuration) / glowDuration;
+      glow = .5 + .5 * Math.sin(glowTime * Math.PI * 2);
     } else {
-      while (now - cycleStart >= cycleDuration) {
-        cycleStart += cycleDuration;
-        currentCycle++;
-        onCycle(currentCycle);
-      }
-      const elapsed = now - cycleStart;
-      if (elapsed < buildDuration) {
-        currentPhase = 'build';
-        currentProgress = T.MathUtils.clamp(elapsed / buildDuration, 0, 1);
-        intro = currentProgress;
-      } else if (elapsed < buildDuration + glowDuration) {
-        currentPhase = 'glow';
-        currentProgress = 1;
-        intro = 1;
-        const glowTime = (elapsed - buildDuration) / glowDuration;
-        glow = .5 + .5 * Math.sin(glowTime * Math.PI * 2);
-      } else {
-        currentPhase = 'reset';
-        const resetProgress = (elapsed - buildDuration - glowDuration) / resetDuration;
-        currentProgress = 1 - T.MathUtils.clamp(resetProgress, 0, 1);
-        intro = currentProgress;
-      }
+      currentPhase = 'reset';
+      const resetProgress = (elapsed - buildDuration - glowDuration) / resetDuration;
+      currentProgress = 1 - T.MathUtils.clamp(resetProgress, 0, 1);
+      intro = currentProgress;
     }
     onProgress(currentProgress);
 
@@ -242,7 +237,7 @@ export function mountExperience(
     controls.update();
     camera.updateMatrixWorld();
     lights.update(time, intro, camera, glow, currentPhase !== 'glow');
-    sheet.update(dt, isPhotosVisible, photoEffectMode, reduced, rainPaused);
+    sheet.update(dt, isPhotosVisible, photoEffectMode, rainPaused);
     updateDebug();
     renderer.render(scene, camera);
     requestAnimationFrame(frame);
@@ -259,8 +254,8 @@ export function mountExperience(
     replay() {
       cycleStart = performance.now();
       currentCycle = 0;
-      currentPhase = reduced ? 'paused' : 'build';
-      currentProgress = reduced ? 1 : 0;
+      currentPhase = 'build';
+      currentProgress = 0;
       onProgress(currentProgress);
       updateDebug();
     },
@@ -285,6 +280,7 @@ export function mountExperience(
       canvas.removeEventListener('pointerup', onPointerUp);
       controls.dispose();
       sheet.dispose();
+      lights.disposeSnowTextures();
       lights.root.traverse((object) => {
         if (!(object instanceof T.Mesh) && !(object instanceof T.Points)) return;
         object.geometry.dispose();
