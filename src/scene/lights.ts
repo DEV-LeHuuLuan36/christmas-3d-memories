@@ -189,7 +189,7 @@ export function winterLights() {
   const butterflies = Array.from({length: 20}, (_, i) => {
     const body = new T.Group();
     const material = new T.MeshBasicMaterial({
-      color: ['#f3d59b', '#c0dbe3', '#eee7d7', '#d2b5b5'][i % 4],
+      color: new T.Color().setHSL(((i * 7) % 20 + rand()) / 20, range(.58,.84), range(.68,.84), T.SRGBColorSpace),
       side: T.DoubleSide,
       transparent: true,
       opacity: .85,
@@ -202,28 +202,29 @@ export function winterLights() {
     const baseY = range(-2.1, 2.8);
     const h = T.MathUtils.clamp((baseY + 2.4) / 4.8, 0, 1);
     const radius = i % 2 === 0 ? 2.05 * (1 - h) ** .8 + range(.25, 1.1) : 2.05 + range(1.4, 4.2);
-    const angle0 = phase(), angularSpeed = range(.18, .45) * (rand() < .5 ? -1 : 1);
-    const bobAmp = range(.18, .55), bobFreq = range(.7, 1.5), bobPhase = phase();
-    const wingPhase = phase(), scale = range(.75, 1.25);
+    const angle0 = phase(), angularSpeed = range(.07, .15) * (rand() < .5 ? -1 : 1);
+    const bobAmp = range(.18, .55), bobFreq = range(.35, .65), bobPhase = phase();
+    const wingFlapFreq = range(3,4.8), wingPhase = phase(), scale = range(.75, 1.25);
     function fly(t: number, intro: number) {
       const a = angle0 + t * angularSpeed;
       body.position.set(radius * Math.cos(a), baseY + bobAmp * Math.sin(t * bobFreq + bobPhase), radius * Math.sin(a));
       body.rotation.set(.25, -a + .6, .25 * Math.sin(a));
       body.scale.setScalar(scale * Math.max(intro, .12));
-      left.rotation.y = .30 + .67 * Math.sin(t * 2.8 + wingPhase);
+      left.rotation.y = .30 + .67 * Math.sin(t * wingFlapFreq + wingPhase);
       right.rotation.y = -left.rotation.y;
     }
     fly(0, 0);
-    return {body, fly};
+    return {body, fly, material, angularSpeed, bobFreq, wingFlapFreq};
   });
 
   return {
     root,
     tree,
     hitbox,
-    butterflyPositions: () => butterflies.map(({body}) => {
+    butterflyPositions: (camera: T.Camera) => butterflies.map(({body, material, angularSpeed, bobFreq, wingFlapFreq}) => {
       const {x,y,z} = body.position;
-      return {x,y,z};
+      const projected = body.position.clone().project(camera);
+      return {x,y,z, ndcX: projected.x, ndcY: projected.y, color:material.color.getHexString(), angularSpeed, bobFreq, wingFlapFreq};
     }),
     resize(height: number, mobile: boolean) {
       uniforms.uPixels.value = height * 1.3;

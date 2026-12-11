@@ -16,8 +16,8 @@ export interface MemoryDefinition {
 
 export const giftConfig: GiftConfig = {
   audioUrl: `${import.meta.env.BASE_URL}audio/nocturne.wav`,
-  title: 'Ký ức Giáng sinh',
-  recipient: 'Gửi người mình thương',
+  title: 'Giáng sinh vui vẻ',
+  recipient: 'người mình thương',
   greeting: 'Chúc bạn một mùa Giáng sinh thật ấm áp.',
 };
 

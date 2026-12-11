@@ -14,7 +14,7 @@ type DebugState = {
   photoCount: number; photoEffectMode: PhotoEffectMode;
   treeShape: {height:number; width:number; attributes:string[]; uniforms:string[]};
   cameraPosition: {x:number; y:number; z:number};
-  butterflies: {x:number; y:number; z:number}[];
+  butterflies: ReturnType<ReturnType<typeof winterLights>['butterflyPositions']>;
   fallingPhotos: ReturnType<ReturnType<typeof photoDisplay>['getDebugPhotos']>;
 };
 
@@ -115,7 +115,7 @@ export function mountExperience(
         return {height:size.y, width:size.x, attributes:Object.keys(geometry.attributes), uniforms:Object.keys(material.uniforms)};
       },
       get cameraPosition() { const {x,y,z} = camera.position; return {x,y,z}; },
-      get butterflies() { return lights.butterflyPositions(); },
+      get butterflies() { return lights.butterflyPositions(camera); },
       get fallingPhotos() { return sheet.getDebugPhotos(canvas.getBoundingClientRect()); },
     };
   };
@@ -172,24 +172,33 @@ export function mountExperience(
   canvas.addEventListener('pointerdown', onPointerDown);
   canvas.addEventListener('pointerup', onPointerUp);
 
+  let lastFit = 0;
+  const offset = new T.Vector3();
   const resize = () => {
     const width = canvas.clientWidth;
     const height = canvas.clientHeight;
     if (!width || !height) return;
-    camera.updateMatrixWorld();
     camera.aspect = width / height;
-    camera.fov = T.MathUtils.radToDeg(
-      2 * Math.atan(
-        Math.tan(T.MathUtils.degToRad(38) / 2) / Math.min(1, camera.aspect * .67),
-      ),
-    );
+    camera.fov = camera.aspect < .85 ? 48 : 38;
+    const tanV = Math.tan(T.MathUtils.degToRad(camera.fov / 2));
+    const tanH = camera.aspect * tanV;
+    // Tangent to the outer flight ring horizontally; allow for near-side wings vertically.
+    const fit = Math.max(6.6 * Math.hypot(1, 1 / tanH), 6.6 + 3.65 / tanV);
+    offset.copy(camera.position).sub(controls.target);
+    const zoom = lastFit ? offset.length() / lastFit : 1;
+    controls.minDistance = fit * .68;
+    controls.maxDistance = fit * 1.6;
+    camera.position.copy(controls.target).add(offset.setLength(fit * zoom));
+    lastFit = fit;
     camera.updateProjectionMatrix();
+    camera.updateMatrixWorld();
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.setSize(width, height, false);
     lights.resize(renderer.getPixelRatio() * height, width < 600);
   };
   const observer = new ResizeObserver(resize);
   observer.observe(canvas);
+  window.addEventListener('orientationchange', resize);
   resize();
 
   let last = performance.now();
@@ -269,6 +278,7 @@ export function mountExperience(
       disposed = true;
       delete window.__CHRISTMAS_DEBUG__;
       observer.disconnect();
+      window.removeEventListener('orientationchange', resize);
       canvas.removeEventListener('pointerleave', clearHover);
       canvas.removeEventListener('pointermove', onPointerMove);
       canvas.removeEventListener('pointercancel', onCancel);

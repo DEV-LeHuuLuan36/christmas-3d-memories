@@ -27,7 +27,7 @@ function makeCard(memory: MemoryDefinition) {
     mesh, id: memory.id, angle: 0, radius: 0, baseY: 0,
     target: new T.Vector3(), from: new T.Vector3(), blend: 1, elapsed: 0,
     fallLateral: 0, fallY: 0, depthBehind: 0,
-    swayAmp: random(.28,.55), swayFreq: random(.7,1.3), fallSpeed: random(1.1,1.8), swayPhase: random(0, Math.PI * 2),
+    swayAmp: random(.2,.38), swayFreq: random(.4,.7), fallSpeed: random(.36,.58), swayPhase: random(0, Math.PI * 2),
     dispose() { image.onload = null; mesh.removeFromParent(); material.map?.dispose(); material.dispose(); geometry.dispose(); },
   };
 }
@@ -70,7 +70,7 @@ export function photoDisplay(camera: T.PerspectiveCamera) {
     const lateral = c.fallLateral + Math.sin(c.elapsed*c.swayFreq + c.swayPhase)*c.swayAmp;
     c.target.copy(right).multiplyScalar(lateral).addScaledVector(behind, c.depthBehind);
   }
-  function startCard(c: Card, i: number, count: number, mode: PhotoEffectMode, batch: number, blend: boolean) {
+  function startCard(c: Card, i: number, count: number, mode: PhotoEffectMode, rank: number | undefined, blend: boolean) {
     c.from.copy(c.mesh.position);
     c.blend = blend ? 0 : 1;
     // Transparent foliage has no depth writes: draw the rain layer before the canopy.
@@ -89,26 +89,21 @@ export function photoDisplay(camera: T.PerspectiveCamera) {
       c.depthBehind = random(0, 3.2);
       c.fallLateral = lane * laneSpread(c.depthBehind);
       placeFallXZ(c);
-      c.fallY = topY(c) + (batch % 12)*.48;
+      const bottom = bottomY(c), height = topY(c) - bottom;
+      const slot = (height + Math.max(2.5, count * .9)) / count;
+      // Uploads join the visible upper part without rearranging existing cards.
+      c.fallY = rank === undefined ? bottom + height * .78 : bottom + (rank + random(-.2,.2)) * slot;
       c.target.y = c.fallY;
     }
     if (!blend) c.mesh.position.copy(c.target);
   }
   function respawn(c: Card) {
-    // Choose the best-separated candidate among several lanes near the entry edge.
-    let best = -1, lane = 0;
+    const previous = cards.reduce<Card | undefined>((highest, item) =>
+      item !== c && (!highest || item.fallY > highest.fallY) ? item : highest, undefined);
     c.depthBehind = random(0,3.2);
-    const spread = laneSpread(c.depthBehind);
-    for (let i=0; i<8; i++) {
-      const candidate = (i%2 ? -1 : 1)*random(.24,.98);
-      let nearest = Infinity;
-      for (const other of cards) if (other !== c && Math.abs(other.fallY-topY(other)) < 3)
-        nearest = Math.min(nearest, Math.abs(candidate*spread-other.fallLateral));
-      if (nearest > best) { best = nearest; lane = candidate; }
-    }
-    c.fallLateral = lane*spread;
+    c.fallLateral = (previous && previous.fallLateral > 0 ? -1 : 1) * random(.3,.95) * laneSpread(c.depthBehind);
     placeFallXZ(c);
-    c.fallY = topY(c) + random(0,2.2);
+    c.fallY = Math.max(topY(c) + .8, (previous?.fallY ?? -Infinity) + random(1.4,2));
   }
   return {
     root,
@@ -116,7 +111,6 @@ export function photoDisplay(camera: T.PerspectiveCamera) {
       const previous = new Map(cards.map(card => [card.id, card]));
       const layoutChanged = items.length !== cards.length || items.some((item,i) => item.id !== cards[i].id);
       refreshBounds();
-      let added = 0;
       cards = items.map((item, i) => {
         let card = previous.get(item.id);
         if (card) {
@@ -126,7 +120,7 @@ export function photoDisplay(camera: T.PerspectiveCamera) {
         else {
           card = makeCard(item);
           root.add(card.mesh);
-          startCard(card,i,items.length,mode,added++,false);
+          startCard(card,i,items.length,mode,undefined,false);
         }
         card.mesh.userData.index = i;
         return card;
@@ -136,7 +130,12 @@ export function photoDisplay(camera: T.PerspectiveCamera) {
     },
     start(mode: PhotoEffectMode) {
       refreshBounds();
-      cards.forEach((c,i) => startCard(c,i,cards.length,mode,i,root.visible));
+      const ranks = cards.map((_, i) => i);
+      if (mode === 'fall') for (let i = ranks.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [ranks[i], ranks[j]] = [ranks[j], ranks[i]];
+      }
+      cards.forEach((c,i) => startCard(c,i,cards.length,mode,ranks[i],root.visible));
     },
     hover(index?: number) { hover = index; },
     update(dt: number, active: boolean, mode: PhotoEffectMode, still: boolean, paused: boolean) {
@@ -176,11 +175,12 @@ export function photoDisplay(camera: T.PerspectiveCamera) {
       });
     },
     getDebugPhotos(viewport: DOMRect) {
-      return cards.map(({mesh, angle, baseY}, index) => {
+      return cards.map((card, index) => {
+        const {mesh, angle, baseY, fallSpeed, swayAmp, swayFreq, fallLateral} = card;
         const pos = mesh.getWorldPosition(new T.Vector3()).project(camera);
         const {x, y, z} = mesh.position;
         const opacity = mesh.material.opacity;
-        return {index, x, y, z, angle, baseY, opacity, visible: root.visible && opacity > .01 && Math.abs(pos.x) <= 1 && Math.abs(pos.y) <= 1,
+        return {index, x, y, z, angle, baseY, fallSpeed, swayAmp, swayFreq, fallLateral, bottom:bottomY(card), top:topY(card), opacity, visible: root.visible && opacity > .01 && Math.abs(pos.x) <= 1 && Math.abs(pos.y) <= 1,
           screenX: viewport.left+(1+pos.x)*viewport.width/2, screenY: viewport.top+(1-pos.y)*viewport.height/2};
       });
     },

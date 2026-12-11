@@ -1,7 +1,7 @@
 import {test, expect, type Page} from '@playwright/test';
 
 type FallingPhoto = {
-  index?: number; baseY:number;
+  index: number; baseY:number; fallSpeed:number; swayAmp:number; swayFreq:number; bottom:number; top:number; fallLateral:number;
   x: number; z: number; angle: number; opacity: number;
   y: number;
   visible: boolean;
@@ -11,6 +11,7 @@ type FallingPhoto = {
 
 type ButterflyDebug = {
   x: number; y: number; z: number;
+  color:string; angularSpeed:number; ndcX:number; ndcY:number; bobFreq:number; wingFlapFreq:number;
 };
 
 type DebugSnapshot = {
@@ -86,7 +87,7 @@ test('tree hitbox opens real 3D falling photos and uploaded photos', async ({pag
   expect(opened.fallingPhotos.length).toBeGreaterThan(0);
   await expect.poll(async () => (await readDebug(page)).fallingPhotos.some(p => p.visible)).toBeTruthy();
 
-  const firstVisible = (await readDebug(page)).fallingPhotos.find((photo) => photo.visible)!;
+  const firstVisible = (await readDebug(page)).fallingPhotos.filter(p => p.visible).sort((a,b) => b.y-a.y)[0];
   await page.waitForTimeout(350);
   const falling = await readDebug(page);
   const samePhoto = falling.fallingPhotos.find((photo) => photo.index === firstVisible.index) ?? falling.fallingPhotos[0];
@@ -201,16 +202,15 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const)
   await page.locator('#scene').click();
   await page.getByRole('button',{name:'Hiệu ứng: Xoay quanh cây'}).click();
   await page.waitForTimeout(650);
-  const firstY = async () => (await readDebug(page)).fallingPhotos[0]?.y;
-  const initialY = await firstY();
-  await page.waitForTimeout(1500);
-  expect(initialY - await firstY()).toBeGreaterThan(.8);
-  await expect.poll(firstY, {timeout: 30000}).toBeLessThan(-1);
-  await expect.poll(firstY, {timeout: 35000}).toBeGreaterThan(1);
-  const top = await firstY();
-  await expect.poll(firstY).toBeLessThan(top - .15);
-  await page.locator('#scene').click();
-  await expect.poll(async () => (await readDebug(page)).isPhotosVisible).toBe(false);
+  const cards = (await readDebug(page)).fallingPhotos;
+  const next = cards.reduce((a,b) => (a.y-a.bottom)/a.fallSpeed < (b.y-b.bottom)/b.fallSpeed ? a : b);
+  await expect.poll(async () => (await readDebug(page)).fallingPhotos[next.index].y, {timeout:40000, intervals:[100]}).toBeGreaterThan(next.top + .5);
+  const after = (await readDebug(page)).fallingPhotos;
+  const highest = after.filter(p => p.index !== next.index).sort((a,b) => b.y-a.y)[0];
+  const wrapped = after[next.index];
+  expect(wrapped.y-highest.y).toBeGreaterThan(1.25);
+  expect(Math.sign(wrapped.fallLateral)).toBe(-Math.sign(highest.fallLateral));
+  await expect.poll(async () => (await readDebug(page)).fallingPhotos[next.index].y).toBeLessThan(wrapped.y-.15);
 });
 
 test('album editor deletes a thumbnail and its actual mesh without overflow', async ({page}) => {
@@ -354,4 +354,92 @@ test('falling photos stay level with or behind the tree relative to the camera',
   await page.mouse.up();
   await page.waitForTimeout(500);
   await checkBehindTree();
+});
+
+test('recipient title and inline personalization persist through URL and local storage', async ({page}) => {
+  await page.goto('./');
+  await expect(page.locator('#recipient')).toHaveText('Gửi người mình thương');
+  await page.goto('./?via=gift&to=Hạnh%20Nguyên#tree');
+  await expect(page.locator('#gift-title')).toHaveText('Giáng sinh vui vẻ');
+  await expect(page.locator('#recipient')).toHaveText('Gửi Hạnh Nguyên');
+
+  await page.locator('[data-recipient-edit]').click();
+  const input = page.locator('[data-recipient-input]');
+  await expect(input).toBeVisible();
+  await expect(input).toHaveValue('Hạnh Nguyên');
+  await input.fill('Mai Anh');
+  await input.press('Enter');
+  await expect(page.locator('#recipient')).toHaveText('Gửi Mai Anh');
+  await expect.poll(() => new URL(page.url()).searchParams.get('to')).toBe('Mai Anh');
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('christmas-recipient'))).toBe('Mai Anh');
+
+  expect(new URL(page.url()).hash).toBe('#tree');
+  expect(new URL(page.url()).searchParams.get('via')).toBe('gift');
+  await page.goto('./');
+  await expect(page.locator('#recipient')).toHaveText('Gửi Mai Anh');
+  await page.goto('./?to=An');
+  await expect(page.locator('#recipient')).toHaveText('Gửi An');
+  await page.locator('[data-recipient-edit]').click();
+  await input.fill('   ');
+  await page.getByRole('button',{name:'Lưu tên người nhận'}).click();
+  await expect(page.locator('#recipient')).toHaveText('Gửi người mình thương');
+});
+
+test('butterfly palette is diverse and movement is intentionally slow', async ({page}) => {
+  await page.goto('./');
+  const debug = await readDebug(page);
+  expect(debug.butterflies).toBeDefined();
+  expect(debug.butterflies!.length).toBeGreaterThanOrEqual(18);
+  expect(debug.butterflies!.length).toBeLessThanOrEqual(22);
+  const colors = new Set(debug.butterflies!.map(item => item.color));
+  expect(colors.size).toBeGreaterThanOrEqual(8);
+  for (const item of debug.butterflies!) {
+    expect(item.bobFreq).toBeGreaterThanOrEqual(.35); expect(item.bobFreq).toBeLessThanOrEqual(.65);
+    expect(item.wingFlapFreq).toBeGreaterThanOrEqual(3); expect(item.wingFlapFreq).toBeLessThanOrEqual(4.8);
+    expect(Math.abs(item.angularSpeed)).toBeGreaterThanOrEqual(.07);
+    expect(Math.abs(item.angularSpeed!)).toBeLessThanOrEqual(.15);
+  }
+});
+
+test('responsive layouts fit without horizontal overflow', async ({page}) => {
+  await page.goto('./');
+  for (const viewport of [
+    {width: 360, height: 640},
+    {width: 390, height: 844},
+    {width: 768, height: 1024},
+    {width:375,height:667}, {width:430,height:932}, {width:844,height:390},
+    {width:1366,height:768}, {width:1920,height:1080}, {width:2560,height:1080},
+    {width: 1440, height: 900},
+  ]) {
+    await page.setViewportSize(viewport);
+    await expect(page.locator('#gift-title')).toHaveText('Giáng sinh vui vẻ');
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    const actions = page.locator('.gift-actions');
+    const actionsBox = await actions.boundingBox();
+    expect(actionsBox).not.toBeNull();
+    const header = (await page.locator('.letterhead').boundingBox())!;
+    expect(header.y + header.height).toBeLessThan(actionsBox!.y);
+    for (const button of await actions.getByRole('button').all()) expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(40);
+    await expect.poll(async () => (await readDebug(page)).butterflies!.every(b => Math.abs(b.ndcX) < 1 && Math.abs(b.ndcY) < 1)).toBe(true);
+    expect(actionsBox!.width).toBeLessThanOrEqual(viewport.width);
+    await page.locator('[data-edit]').click();
+    const gallery = page.locator('#gift-gallery');
+    await expect(gallery).toBeVisible();
+    expect(await gallery.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await gallery.locator('[data-gallery-header-close]').click();
+  }
+});
+
+test('rain starts distributed across the view at a gentle pace', async ({page}) => {
+  await page.goto('./');
+  await page.locator('[data-effect]').click();
+  await expect.poll(async () => (await readDebug(page)).fallingPhotos.filter(p => p.visible).length).toBeGreaterThanOrEqual(2);
+  const start = (await readDebug(page)).fallingPhotos;
+  for (const item of start) { expect(item.fallSpeed).toBeGreaterThanOrEqual(.36); expect(item.fallSpeed).toBeLessThanOrEqual(.58); expect(item.swayFreq).toBeGreaterThanOrEqual(.4); expect(item.swayFreq).toBeLessThanOrEqual(.7); expect(item.swayAmp).toBeGreaterThanOrEqual(.2); expect(item.swayAmp).toBeLessThanOrEqual(.38); }
+  expect(start.filter(p => p.visible).length).toBeGreaterThanOrEqual(2);
+  const card = start.find(p => p.visible)!;
+  await page.waitForTimeout(1500);
+  const drop = card.y - (await readDebug(page)).fallingPhotos[card.index!].y;
+  expect(drop).toBeGreaterThan(.35);
+  expect(drop).toBeLessThan(1.0);
 });

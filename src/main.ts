@@ -1,10 +1,11 @@
 import {giftConfig, memories} from './config';
 import {mountExperience} from './scene/experience';
 import {mountGiftUI} from './ui/controls';
+import {mountRecipient} from './ui/recipient';
 import './styles.css';
 document.title = giftConfig.title;
 document.querySelector('#gift-title')!.textContent = giftConfig.title;
-document.querySelector('#recipient')!.textContent = giftConfig.recipient;
+const disposeRecipient = mountRecipient(document.querySelector('.recipient-line')!, giftConfig.recipient);
 document.querySelector('#greeting')!.textContent = giftConfig.greeting;
 
 const canvas = document.querySelector<HTMLCanvasElement>('#scene')!;
@@ -38,6 +39,7 @@ if (!scene) {
 const dispose = () => {
   scene?.dispose();
   ui.dispose();
+  disposeRecipient();
 };
 window.addEventListener('pagehide', (event) => {
   if (!event.persisted) dispose();
