@@ -24,19 +24,22 @@ function makeCard(memory: MemoryDefinition) {
   };
   image.src = memory.imageUrl;
   return {
-    mesh, id: memory.id, isDefault: memory.isDefault, angle: 0, radius: 0,
-    angularSpeed: random(.22, .32), fallSpeed: 1, swayPhase: random(0, Math.PI * 2),
+    mesh, id: memory.id, angle: 0, radius: 0, baseY: 0,
+    target: new T.Vector3(), from: new T.Vector3(), blend: 1, elapsed: 0,
+    baseX: 0, baseZ: 0, windX: 1, windZ: 0,
+    swayAmp: random(.07,.16), swayFreq: random(.6,1), fallSpeed: random(.9,1.4), swayPhase: random(0, Math.PI * 2),
     dispose() { image.onload = null; mesh.removeFromParent(); material.map?.dispose(); material.dispose(); geometry.dispose(); },
   };
 }
 
 type Card = ReturnType<typeof makeCard>;
-const treeOuterRadius = 2.05;
+export type PhotoEffectMode = 'orbit' | 'fall';
+const goldenAngle = 2.3999632;
 // A conservative bounding radius for the tilted, hovered Polaroid.
 const cardExtent = .42;
-const radiusFor = (i: number) => treeOuterRadius + .75 + ((i * .6180339) % 1) * 1.5;
 
-export function photoRain(camera: T.PerspectiveCamera) {
+
+export function photoDisplay(camera: T.PerspectiveCamera) {
   const root = new T.Group();
   root.visible = false;
   let cards: Card[] = [];
@@ -50,38 +53,69 @@ export function photoRain(camera: T.PerspectiveCamera) {
   }
   // Solve the camera's top/bottom plane equation along the world vertical.
   function edgeY(plane: T.Plane, card: Card) {
-    const {x, z} = card.mesh.position;
+    const {x, z} = card.target;
     return (-cardExtent - plane.constant - plane.normal.x*x - plane.normal.z*z) / plane.normal.y;
   }
-  function orbit(card: Card) {
-    const r = card.radius + .045 * Math.sin(card.swayPhase + 3*card.angle);
-    card.mesh.position.x = Math.cos(card.angle) * r;
-    card.mesh.position.z = Math.sin(card.angle) * r;
+  function orbitPosition(c: Card) {
+    c.target.set(Math.cos(c.angle)*c.radius, c.baseY + .14*Math.sin(1.1*c.elapsed + c.swayPhase), Math.sin(c.angle)*c.radius);
   }
-  function launch(card: Card, i: number, batchIndex: number) {
-    // Start uploads on the near arc so a portrait camera sees them quickly.
-    const facing = Math.atan2(camera.position.z, camera.position.x);
-    card.angle = card.isDefault
-      ? i * 2.3999632
-      : facing + .8 * Math.sin(i * 2.3999632);
-    card.radius = radiusFor(i);
-    orbit(card);
-    card.fallSpeed = .85 + .5 * T.MathUtils.clamp((card.mesh.position.z / card.radius + 1) / 2, 0, 1);
-    refreshBounds();
-    card.mesh.position.y = edgeY(frustum.planes[3], card) + ((batchIndex * .754877) % 1) * 3.2;
+  // Use the camera's horizontal axes at launch, then keep each lane in world space.
+  function fallLane(c: Card, lane: number, depth: number) {
+    const facing = Math.atan2(camera.position.x, camera.position.z);
+    c.windX = Math.cos(facing); c.windZ = -Math.sin(facing);
+    const spread = Math.min(3.5, .8*(camera.position.length()-depth)*Math.tan(T.MathUtils.degToRad(camera.fov/2))*camera.aspect);
+    c.baseX = c.windX * lane * spread - c.windZ * depth;
+    c.baseZ = c.windZ * lane * spread + c.windX * depth;
+    c.target.x = c.baseX; c.target.z = c.baseZ;
+  }
+  function startCard(c: Card, i: number, count: number, mode: PhotoEffectMode, batch: number, blend: boolean) {
+    c.from.copy(c.mesh.position);
+    c.blend = blend ? 0 : 1;
+    if (mode === 'orbit') {
+      const h = count === 1 ? .5 : .15 + .7*i/(count-1);
+      c.baseY = 4.8*h-2.4;
+      c.angle = goldenAngle*i;
+      c.radius = 2.05*(1-h)**.8 + .9 + .5*((i*.618034)%1);
+      orbitPosition(c);
+    } else {
+      const lane = (i%2 ? -1 : 1)*(.26+.72*((i*.618034)%1));
+      fallLane(c, lane, .8+1.8*((i*.414214)%1));
+      c.target.y = edgeY(frustum.planes[3], c) + (batch % 12)*.48;
+    }
+    if (!blend) c.mesh.position.copy(c.target);
+  }
+  function respawn(c: Card) {
+    // Choose the best-separated candidate among several lanes near the entry edge.
+    let best = -1, lane = 0;
+    const depth = random(.8,2.6);
+    for (let i=0; i<8; i++) {
+      const candidate = (i%2 ? -1 : 1)*random(.24,.98);
+      fallLane(c,candidate,depth);
+      let nearest = Infinity;
+      for (const other of cards) if (other !== c && Math.abs(other.target.y-edgeY(frustum.planes[3],other)) < 3)
+        nearest = Math.min(nearest, Math.hypot(c.baseX-other.baseX,c.baseZ-other.baseZ));
+      if (nearest > best) { best = nearest; lane = candidate; }
+    }
+    fallLane(c,lane,depth);
+    c.target.y = edgeY(frustum.planes[3],c)+random(.4,2);
   }
   return {
     root,
-    setMemories(items: MemoryDefinition[]) {
+    setMemories(items: MemoryDefinition[], mode: PhotoEffectMode) {
       const previous = new Map(cards.map(card => [card.id, card]));
+      const layoutChanged = items.length !== cards.length || items.some((item,i) => item.id !== cards[i].id);
+      refreshBounds();
       let added = 0;
       cards = items.map((item, i) => {
         let card = previous.get(item.id);
-        if (card) previous.delete(item.id);
+        if (card) {
+          previous.delete(item.id);
+          if (layoutChanged && mode === 'orbit') startCard(card,i,items.length,mode,0,root.visible);
+        }
         else {
           card = makeCard(item);
           root.add(card.mesh);
-          launch(card, i, added++);
+          startCard(card,i,items.length,mode,added++,false);
         }
         card.mesh.userData.index = i;
         return card;
@@ -89,40 +123,46 @@ export function photoRain(camera: T.PerspectiveCamera) {
       previous.forEach(card => card.dispose());
       hover = undefined;
     },
-    restart() { if (!root.visible) cards.forEach((c, i) => launch(c, i, i)); },
+    start(mode: PhotoEffectMode) {
+      refreshBounds();
+      cards.forEach((c,i) => startCard(c,i,cards.length,mode,i,root.visible));
+    },
     hover(index?: number) { hover = index; },
-    update(dt: number, active: boolean, still: boolean, paused: boolean) {
-      if (!active && !root.visible) return;
-      alpha = active ? 1 : Math.max(0, alpha - dt / .6);
+    update(dt: number, active: boolean, mode: PhotoEffectMode, still: boolean, paused: boolean) {
+      if (paused || (!active && !root.visible)) return;
+      alpha = T.MathUtils.clamp(alpha + (active ? 1 : -1)*dt/.5, 0, 1);
       root.visible = alpha > 0;
       refreshBounds();
-      cards.forEach((card, i) => {
+      cards.forEach((card,i) => {
         const mesh = card.mesh;
-        const step = paused || still ? 0 : dt * (hover === i ? .08 : 1);
-        card.angle += card.angularSpeed * step;
-        mesh.position.y -= card.fallSpeed * step;
-        orbit(card);
-        if (mesh.position.y < edgeY(frustum.planes[2], card)) {
-          card.angle += random(.6, Math.PI);
-          orbit(card);
-          mesh.position.y = edgeY(frustum.planes[3], card) + random(.4, 2);
+        const step = still ? 0 : dt;
+        card.elapsed += step;
+        if (mode === 'orbit') {
+          card.angle += .28*step;
+          orbitPosition(card);
+        } else {
+          const sway = card.swayAmp*Math.sin(card.elapsed*card.swayFreq+card.swayPhase);
+          card.target.x = card.baseX + card.windX*sway;
+          card.target.z = card.baseZ + card.windZ*sway;
+          card.target.y -= card.fallSpeed*step;
+          if (still) card.target.y = 1.9-3.8*((i*.754877)%1);
+          else if (card.target.y < edgeY(frustum.planes[2],card)) respawn(card);
         }
-        if (still && !paused && mesh.position.y >= edgeY(frustum.planes[3], card) - .01) {
-          mesh.position.y = 1.9 - ((i * .754877) % 1) * 3.8;
-        }
+        card.blend = Math.min(1,card.blend+dt/.5);
+        mesh.position.lerpVectors(card.from,card.target,T.MathUtils.smoothstep(card.blend,0,1));
         mesh.lookAt(camera.position);
-        mesh.rotateZ(.08 * Math.sin(2 * card.angle));
-        const size = .46 * (hover === i ? 1.12 : 1);
-        mesh.scale.set(size, size * 280/256, 1);
-        mesh.material.opacity = alpha * (.6 + .4 * T.MathUtils.smoothstep(mesh.position.z, -.15, .15));
+        mesh.rotateZ(.08*Math.sin(card.elapsed+card.swayPhase));
+        const size = .46*(hover === i ? 1.12 : 1);
+        mesh.scale.set(size,size*280/256,1);
+        mesh.material.opacity = alpha*(mode === 'orbit' && mesh.position.z < 0 ? .65 : 1);
       });
     },
     getDebugPhotos(viewport: DOMRect) {
-      return cards.map(({mesh, angle}, index) => {
+      return cards.map(({mesh, angle, baseY}, index) => {
         const pos = mesh.getWorldPosition(new T.Vector3()).project(camera);
         const {x, y, z} = mesh.position;
         const opacity = mesh.material.opacity;
-        return {index, x, y, z, angle, opacity, visible: root.visible && opacity > .01 && Math.abs(pos.x) <= 1 && Math.abs(pos.y) <= 1,
+        return {index, x, y, z, angle, baseY, opacity, visible: root.visible && opacity > .01 && Math.abs(pos.x) <= 1 && Math.abs(pos.y) <= 1,
           screenX: viewport.left+(1+pos.x)*viewport.width/2, screenY: viewport.top+(1-pos.y)*viewport.height/2};
       });
     },

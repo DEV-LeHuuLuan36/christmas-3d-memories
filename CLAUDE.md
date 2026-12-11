@@ -13,12 +13,12 @@ A static Vite + TypeScript + Three.js Christmas memory gift for GitHub Pages. Ke
 - `src/main.ts` wires state and the animation loop.
 - `public/photos/` contains demo assets and is the replacement location for real photos.
 
-## Single-scene contract (tree and spiral galaxy)
+## Single-scene contract: permanent tree, independent photos
 
-- There is exactly one Christmas tree space. The tree, spiral reveal, four-second glow, snow and butterflies have their own uninterrupted lifecycle. Morph the same tree particles into four spiral galaxy arms over 1.2 seconds with cubic easing; do not replace the scene.
-- A tree tap toggles `isPhotoRainActive` and reverses the particle morph. Polaroids orbit the world-space tree axis at golden-angle offsets while falling; switching off fades them out in 0.6 s. OrbitControls drags do not toggle anything.
-- Pick visible photo meshes before the tree cone. An image-only lightbox pauses only the cards, not the winter scene. Uploads activate rain and launch the new batch above the tree immediately.
-- Keep only music and editor in the bottom toolbar. Uploads belong inside the editor; the editor and scene derive their entries from the session album in `src/main.ts`. Only the hint changes with rain state; there is no return-to-tree action. The editor can remove demo photos without deleting uploads.
+- The champagne cone, guiding spiral, star, butterflies and snow run their original uninterrupted winter animation. Never pass photo state into the particle shader, flatten the canopy, or replace the tree. The reveal/glow cycle is independent of album interactions.
+- Keep `isPhotosVisible` (initially false) independent of `photoEffectMode` (`orbit` by default, or `fall`). A tree tap only toggles visibility; hide over 0.5 s. Dragging OrbitControls is not a tap. The effect button switches mode and shows photos even from hidden.
+- Orbit: golden-angle slots, 15–85% canopy height, outside the canopy with clearance, 0.28 rad/s and gentle vertical bob. Fall: staggered camera-top entries, lateral sway, 0.9–1.4 units/s and offscreen recycling. Blend from current mesh positions for 0.5 s on mode changes.
+- Pick photos before the tree cone. The image-only lightbox pauses the photo simulation alone. Music, album editor and photo mode (in that order) are the only bottom controls. Uploads show photos in the selected mode. The scene and editor share the session album in `src/main.ts`; removing demos never removes uploads.
 
 ## Visual rules
 

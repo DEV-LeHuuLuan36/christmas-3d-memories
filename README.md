@@ -1,6 +1,6 @@
 # Ký ức Giáng sinh
 
-Thiệp mùa đông tương tác bằng Three.js, TypeScript và Vite. Kéo để xoay cây, chạm cây để bung tán cây thành vòng sao xoắn và thả ảnh từ trên xuống. Chạm lại vào tâm để thu các hạt về dáng cây. Chạm một khung để chỉ xem ảnh gốc; chạm lần nữa hoặc nhấn Esc để đóng. Nhạc chuông nhẹ được tạo riêng cho demo, chỉ phát khi bật.
+Thiệp mùa đông tương tác bằng Three.js, TypeScript và Vite. Kéo để xoay góc nhìn, chạm cây để hiện hoặc ẩn ảnh mà không đổi dáng cây. Nút **Hiệu ứng** chuyển giữa ảnh xoay quanh tán cây và ảnh rơi liên tục. Chạm một khung để chỉ xem ảnh gốc; chạm lần nữa hoặc nhấn Esc để đóng. Nhạc chuông nhẹ được tạo riêng cho demo, chỉ phát khi bật.
 
 ## Chạy thử
 

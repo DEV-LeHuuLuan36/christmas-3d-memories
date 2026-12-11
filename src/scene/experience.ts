@@ -1,7 +1,7 @@
 import * as T from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import type {MemoryDefinition} from '../config';
-import {photoRain} from '../gallery/sheet';
+import {photoDisplay, type PhotoEffectMode} from '../gallery/sheet';
 import {winterLights} from './lights';
 
 type IntroPhase = 'build' | 'glow' | 'reset' | 'paused';
@@ -9,10 +9,11 @@ type DebugState = {
   phase: IntroPhase;
   buildProgress: number;
   cycleCount: number;
-  isPhotoRainActive: boolean;
+  isPhotosVisible: boolean;
   treeVisible: boolean; treeId: string; treeReveal: number;
-  photoCount: number; morphFactor: number;
-  fallingPhotos: ReturnType<ReturnType<typeof photoRain>['getDebugPhotos']>;
+  photoCount: number; photoEffectMode: PhotoEffectMode;
+  treeShape: {height:number; width:number; attributes:string[]; uniforms:string[]};
+  fallingPhotos: ReturnType<ReturnType<typeof photoDisplay>['getDebugPhotos']>;
 };
 
 declare global {
@@ -23,8 +24,8 @@ declare global {
 
 export interface SceneExperience {
   replay(): void;
-  setPhotoRain(active: boolean): void;
-  setEffects(enabled: boolean): void;
+  setPhotosVisible(active: boolean): void;
+  togglePhotoMode(): void;
   setMemories(items: MemoryDefinition[]): void;
   pauseRain(paused: boolean): void;
   dispose(): void;
@@ -34,7 +35,7 @@ export function mountExperience(
   canvas: HTMLCanvasElement,
   initial: MemoryDefinition[],
   onPick: (index: number) => void,
-  onRainChange: (active: boolean) => void,
+  onPhotosChange: (active: boolean, mode: PhotoEffectMode) => void,
   onProgress: (value: number) => void,
   onCycle: (cycle: number) => void,
 ): SceneExperience | undefined {
@@ -71,9 +72,10 @@ export function mountExperience(
   const lights = winterLights();
   scene.add(lights.root);
   scene.add(camera);
-  const sheet = photoRain(camera);
+  const sheet = photoDisplay(camera);
   scene.add(sheet.root);
-  sheet.setMemories(initial);
+  let photoEffectMode: PhotoEffectMode = 'orbit';
+  sheet.setMemories(initial, photoEffectMode);
   let rainPaused = false;
 
   const ray = new T.Raycaster();
@@ -85,9 +87,7 @@ export function mountExperience(
   const cycleDuration = buildDuration + glowDuration + resetDuration;
   let cycleStart = performance.now();
   let currentCycle = 0;
-  let motionEnabled = true;
-  let morphProgress = 0;
-  let isPhotoRainActive = false;
+  let isPhotosVisible = false;
   let memoryCount = initial.length;
   let currentPhase: IntroPhase = reduced ? 'paused' : 'build';
   let currentProgress = reduced ? 1 : 0;
@@ -100,22 +100,28 @@ export function mountExperience(
       phase: currentPhase,
       buildProgress: currentProgress,
       cycleCount: currentCycle,
-      isPhotoRainActive,
+      isPhotosVisible,
       treeId: lights.tree.uuid,
       treeVisible: lights.tree.visible && lights.root.parent === scene,
       treeReveal: lights.tree.material.uniforms.uIntro.value,
       photoCount: memoryCount,
-      morphFactor: lights.tree.material.uniforms.morphFactor.value,
+      photoEffectMode,
+      get treeShape() {
+        const {geometry, material} = lights.tree;
+        geometry.computeBoundingBox();
+        const size = geometry.boundingBox!.getSize(new T.Vector3());
+        return {height:size.y, width:size.x, attributes:Object.keys(geometry.attributes), uniforms:Object.keys(material.uniforms)};
+      },
       get fallingPhotos() { return sheet.getDebugPhotos(canvas.getBoundingClientRect()); },
     };
   };
 
-  function setPhotoRain(active: boolean) {
-    if (active === isPhotoRainActive) return;
-    isPhotoRainActive = active;
-    if (active) sheet.restart();
+  function setPhotosVisible(active: boolean) {
+    if (active === isPhotosVisible) return;
+    isPhotosVisible = active;
+    if (active && !sheet.root.visible) sheet.start(photoEffectMode);
     sheet.hover();
-    onRainChange(active);
+    onPhotosChange(active, photoEffectMode);
     updateDebug();
   }
   const aim = (event: PointerEvent) => {
@@ -128,7 +134,7 @@ export function mountExperience(
   };
   const clearHover = () => sheet.hover();
   const onPointerMove = (event: PointerEvent) => {
-    if (isPhotoRainActive && !rainPaused && event.pointerType === "mouse") { aim(event); sheet.hover(sheet.pick(ray)); }
+    if (isPhotosVisible && !rainPaused && event.pointerType === "mouse") { aim(event); sheet.hover(sheet.pick(ray)); }
     if (down && Math.hypot(event.clientX - down.x, event.clientY - down.y) > 8) down = undefined;
   };
   const onCancel = (event: PointerEvent) => {
@@ -148,11 +154,11 @@ export function mountExperience(
       return;
     }
     aim(event);
-    const index = isPhotoRainActive ? sheet.pick(ray) : undefined;
+    const index = isPhotosVisible ? sheet.pick(ray) : undefined;
     if (index !== undefined) {
       onPick(index);
     } else if (ray.intersectObject(lights.hitbox, false).length) {
-      setPhotoRain(!isPhotoRainActive);
+      setPhotosVisible(!isPhotosVisible);
     }
     down = undefined;
   };
@@ -189,7 +195,7 @@ export function mountExperience(
     let glow = 0;
     let intro = 1;
 
-    if (!motionEnabled || reduced) {
+    if (reduced) {
       currentPhase = 'paused';
       currentProgress = 1;
       intro = 1;
@@ -223,12 +229,8 @@ export function mountExperience(
     last = now;
     controls.update();
     camera.updateMatrixWorld();
-    const direction = isPhotoRainActive ? 1 : -1;
-    morphProgress = reduced || !motionEnabled ? Number(isPhotoRainActive)
-      : T.MathUtils.clamp(morphProgress + direction * dt / 1.2, 0, 1);
-    const morph = morphProgress < .5 ? 4 * morphProgress ** 3 : 1 - 4 * (1 - morphProgress) ** 3;
-    lights.update(time, intro, camera, morph, glow, currentPhase !== 'glow');
-    sheet.update(dt, isPhotoRainActive, reduced || !motionEnabled, rainPaused);
+    lights.update(time, intro, camera, glow, currentPhase !== 'glow');
+    sheet.update(dt, isPhotosVisible, photoEffectMode, reduced, rainPaused);
     updateDebug();
     renderer.render(scene, camera);
     requestAnimationFrame(frame);
@@ -238,7 +240,7 @@ export function mountExperience(
   return {
     setMemories(items) {
       memoryCount = items.length;
-      sheet.setMemories(items);
+      sheet.setMemories(items, photoEffectMode);
       updateDebug();
     },
     pauseRain(paused) { rainPaused = paused; clearHover(); },
@@ -250,22 +252,15 @@ export function mountExperience(
       onProgress(currentProgress);
       updateDebug();
     },
-    setEffects(enabled) {
-      motionEnabled = enabled;
-      if (!enabled) {
-        currentPhase = 'paused';
-        currentProgress = 1;
-        onProgress(1);
-      } else {
-        cycleStart = performance.now();
-        currentCycle = 0;
-        currentPhase = 'build';
-        currentProgress = 0;
-        onProgress(0);
-      }
+    togglePhotoMode() {
+      photoEffectMode = photoEffectMode === 'orbit' ? 'fall' : 'orbit';
+      sheet.start(photoEffectMode);
+      isPhotosVisible = true;
+      clearHover();
+      onPhotosChange(true, photoEffectMode);
       updateDebug();
     },
-    setPhotoRain,
+    setPhotosVisible,
     dispose() {
       disposed = true;
       delete window.__CHRISTMAS_DEBUG__;

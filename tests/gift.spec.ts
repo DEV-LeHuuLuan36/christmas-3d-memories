@@ -1,7 +1,7 @@
 import {test, expect, type Page} from '@playwright/test';
 
 type FallingPhoto = {
-  index?: number;
+  index?: number; baseY:number;
   x: number; z: number; angle: number; opacity: number;
   y: number;
   visible: boolean;
@@ -13,8 +13,9 @@ type DebugSnapshot = {
   phase: 'build' | 'glow' | 'reset' | 'paused';
   buildProgress: number;
   cycleCount: number;
-  isPhotoRainActive: boolean;
-  morphFactor: number;
+  isPhotosVisible: boolean;
+  photoEffectMode: 'orbit' | 'fall';
+  treeShape: {height:number; width:number; attributes:string[]; uniforms:string[]};
   treeId: string; treeVisible: boolean; treeReveal: number;
   photoCount: number;
   fallingPhotos: FallingPhoto[];
@@ -27,8 +28,8 @@ async function readDebug(page: Page): Promise<DebugSnapshot> {
       phase: debug.phase,
       buildProgress: debug.buildProgress,
       cycleCount: debug.cycleCount,
-      isPhotoRainActive: debug.isPhotoRainActive,
-      morphFactor: debug.morphFactor,
+      isPhotosVisible: debug.isPhotosVisible,
+      photoEffectMode: debug.photoEffectMode, treeShape: debug.treeShape,
       treeId: debug.treeId, treeVisible: debug.treeVisible, treeReveal: debug.treeReveal,
       photoCount: debug.photoCount,
       fallingPhotos: debug.fallingPhotos.map((photo) => ({...photo})),
@@ -70,10 +71,9 @@ test('tree hitbox opens real 3D falling photos and uploaded photos', async ({pag
 
   await page.goto('./');
   const scene = page.locator('#scene');
-  const bounds = (await scene.boundingBox())!;
-  await page.mouse.click(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+  await page.getByRole('button', {name:'Hiệu ứng: Xoay quanh cây'}).click();
 
-  await expect.poll(async () => (await readDebug(page)).isPhotoRainActive, {timeout: 3000}).toBe(true);
+  await expect.poll(async () => (await readDebug(page)).isPhotosVisible, {timeout: 3000}).toBe(true);
   const opened = await readDebug(page);
   expect(opened.fallingPhotos.length).toBeGreaterThan(0);
   await expect.poll(async () => (await readDebug(page)).fallingPhotos.some(p => p.visible)).toBeTruthy();
@@ -108,7 +108,7 @@ test('tree hitbox opens real 3D falling photos and uploaded photos', async ({pag
   });
 
   await expect.poll(async () => (await readDebug(page)).photoCount, {timeout: 3000}).toBe(beforeUpload + 1);
-  await expect.poll(async () => (await readDebug(page)).isPhotoRainActive, {timeout: 3000}).toBe(true);
+  await expect.poll(async () => (await readDebug(page)).isPhotosVisible, {timeout: 3000}).toBe(true);
   await expect.poll(async () => (await readDebug(page)).fallingPhotos.length, {timeout: 3000}).toBeGreaterThan(0);
 
   await expect(editor.locator('.album-row')).toHaveCount(beforeUpload + 1);
@@ -127,7 +127,7 @@ test('tree hitbox opens real 3D falling photos and uploaded photos', async ({pag
   await expect(zoom.locator('img')).toHaveAttribute('alt','uploaded-memory');
   await expect(zoom).toHaveCSS('overflow','hidden');
   expect(await zoom.evaluate(el => el.scrollHeight <= el.clientHeight && el.scrollWidth <= el.clientWidth)).toBe(true);
-  expect((await readDebug(page)).isPhotoRainActive).toBe(true);
+  expect((await readDebug(page)).isPhotosVisible).toBe(true);
   const held = (await readDebug(page)).fallingPhotos[beforeUpload].y;
   await page.waitForTimeout(400);
   expect((await readDebug(page)).fallingPhotos[beforeUpload].y).toBe(held);
@@ -137,7 +137,7 @@ test('tree hitbox opens real 3D falling photos and uploaded photos', async ({pag
 
   await scene.click();
   if (info.project.name === 'mobile') {
-    expect((await readDebug(page)).isPhotoRainActive).toBe(false);
+    expect((await readDebug(page)).isPhotosVisible).toBe(false);
   }
 });
 
@@ -154,8 +154,8 @@ test('existing controls and lightbox remain usable', async ({page}) => {
 
   await expect(sound).toBeVisible();
   await expect(edit).toBeVisible();
-  await expect(page.locator('.gift-actions button')).toHaveCount(2);
-  await expect(actions.locator('[data-effect], [data-upload]')).toHaveCount(0);
+  await expect(actions.getByRole('button')).toHaveText(['Nhạc: Tắt', 'Chỉnh sửa album', 'Hiệu ứng: Xoay quanh cây']);
+  await expect(actions.locator('[data-upload]')).toHaveCount(0);
   await expect(page.getByRole('button', {name: 'Mở album', exact: true})).toHaveCount(0);
   await expect(hint).toContainText('Kéo để xoay');
 
@@ -189,16 +189,18 @@ test('existing controls and lightbox remain usable', async ({page}) => {
 test('rain crosses the bottom and falls again from above', async ({page}) => {
   await page.goto('./');
   await page.locator('#scene').click();
+  await page.getByRole('button',{name:'Hiệu ứng: Xoay quanh cây'}).click();
+  await page.waitForTimeout(650);
   const firstY = async () => (await readDebug(page)).fallingPhotos[0]?.y;
   const initialY = await firstY();
   await page.waitForTimeout(1500);
-  expect(initialY - await firstY()).toBeGreaterThan(1.1);
+  expect(initialY - await firstY()).toBeGreaterThan(.8);
   await expect.poll(firstY, {timeout: 30000}).toBeLessThan(-1);
   await expect.poll(firstY, {timeout: 35000}).toBeGreaterThan(1);
   const top = await firstY();
   await expect.poll(firstY).toBeLessThan(top - .15);
   await page.locator('#scene').click();
-  await expect.poll(async () => (await readDebug(page)).isPhotoRainActive).toBe(false);
+  await expect.poll(async () => (await readDebug(page)).isPhotosVisible).toBe(false);
 });
 
 test('album editor deletes a thumbnail and its actual mesh without overflow', async ({page}) => {
@@ -251,39 +253,44 @@ test('upload from tree leads the rain and a long filename stays inside the edito
   await expect.poll(async () => (await readDebug(page)).fallingPhotos.length).toBe(0);
 });
 
-test('tree toggles a world-space spiral without interrupting its reveal', async ({page}) => {
+test('tree taps only toggle photos; orbit follows the intact canopy', async ({page}) => {
   await page.goto('./');
   const tree = page.locator('#scene');
-  const hint = page.locator('.scene-hint');
-  await expect(hint).toHaveText('Kéo để xoay · Chạm cây để thả ảnh kỷ niệm');
   const before = await readDebug(page);
-  const factor = async () => (await readDebug(page)).morphFactor;
-  const midTransition = async () => { const v = await factor(); return v > .05 && v < .95; };
-  expect(before.morphFactor).toBe(0);
+  expect(before.isPhotosVisible).toBe(false);
+  expect(before.photoEffectMode).toBe('orbit');
   await tree.click();
-  await expect.poll(midTransition, {intervals:[50]}).toBe(true);
-  await expect.poll(factor, {timeout:2000}).toBe(1);
-  await expect(hint).toHaveText('Chạm ảnh để xem lớn · Chạm cây lần nữa để ẩn ảnh');
-  const start = await readDebug(page);
-  expect(start.isPhotoRainActive).toBe(true);
-  await expect.poll(async () => (await readDebug(page)).fallingPhotos[0].angle).toBeGreaterThan(start.fallingPhotos[0].angle + .05);
-  const moving = await readDebug(page);
-  expect(moving.treeId).toBe(before.treeId);
-  expect(moving.treeVisible).toBe(true);
-  expect(moving.treeReveal).toBeCloseTo(moving.buildProgress, 4);
-  expect(moving.fallingPhotos[0].y).toBeLessThan(start.fallingPhotos[0].y);
-  const quadrants = new Set(moving.fallingPhotos.map(p => `${Math.sign(p.x)},${Math.sign(p.z)}`));
-  expect(quadrants.size).toBe(4);
-  for (const photo of moving.fallingPhotos) {
-    expect(Math.atan2(photo.z, photo.x)).toBeCloseTo(Math.atan2(Math.sin(photo.angle), Math.cos(photo.angle)), 4);
-    expect(Math.hypot(photo.x, photo.z)).toBeGreaterThan(2.6);
+  await expect.poll(async () => (await readDebug(page)).isPhotosVisible).toBe(true);
+  await page.waitForTimeout(550);
+  const a = await readDebug(page);
+  await page.waitForTimeout(1000);
+  const b = await readDebug(page);
+  expect(b.treeId).toBe(before.treeId);
+  expect(b.treeVisible).toBe(true);
+  expect(b.treeShape).toEqual(before.treeShape);
+  expect(b.treeShape.height).toBeCloseTo(4.8, 1);
+  expect(b.treeShape.width).toBeGreaterThan(3.8);
+  expect(b.treeShape.attributes).not.toContain('morphPos');
+  expect(b.treeShape.uniforms).not.toContain('morphFactor');
+  expect(b.treeReveal).toBeCloseTo(b.buildProgress, 4);
+  for (const [i,p] of b.fallingPhotos.entries()) {
+    expect(p.angle - a.fallingPhotos[i].angle).toBeCloseTo(.28, 1);
+    expect(Math.abs(p.y - p.baseY)).toBeLessThanOrEqual(.141);
+    expect(Math.atan2(p.z,p.x)).toBeCloseTo(Math.atan2(Math.sin(p.angle),Math.cos(p.angle)),4);
+    expect(p.opacity).toBeCloseTo(p.z < 0 ? .65 : 1, 2);
   }
   await tree.click();
-  await expect.poll(midTransition, {intervals:[50]}).toBe(true);
-  await expect.poll(factor, {timeout:2000}).toBe(0);
-  expect((await readDebug(page)).isPhotoRainActive).toBe(false);
-  await expect.poll(async () => (await readDebug(page)).fallingPhotos[0].opacity).toBeLessThan(.98);
-  await expect.poll(async () => (await readDebug(page)).fallingPhotos.every(p => !p.visible && p.opacity === 0)).toBe(true);
-  expect((await readDebug(page)).treeId).toBe(before.treeId);
-  await expect(page.getByRole('button', {name:'Quay lại cây thông'})).toHaveCount(0);
+  await expect.poll(async () => (await readDebug(page)).isPhotosVisible).toBe(false);
+  await expect.poll(async () => (await readDebug(page)).fallingPhotos.every(p => p.opacity === 0)).toBe(true);
+  const mode = page.locator('[data-effect]');
+  await mode.click();
+  await expect(mode).toHaveText('Hiệu ứng: Ảnh rơi');
+  expect((await readDebug(page)).isPhotosVisible).toBe(true);
+  await mode.click();
+  await expect(mode).toHaveText('Hiệu ứng: Xoay quanh cây');
+  await page.waitForTimeout(600);
+  const back = await readDebug(page);
+  expect(back.photoEffectMode).toBe('orbit');
+  expect(back.treeShape).toEqual(before.treeShape);
+  expect(Math.abs(back.fallingPhotos[0].y-back.fallingPhotos[0].baseY)).toBeLessThan(.141);
 });

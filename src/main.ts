@@ -13,7 +13,8 @@ let scene: ReturnType<typeof mountExperience>;
 let album = memories;
 const ui = mountGiftUI(panel, {
   get entries() { return album; },
-  activateRain: () => scene?.setPhotoRain(true),
+  showPhotos: () => scene?.setPhotosVisible(true),
+  togglePhotoMode: () => scene?.togglePhotoMode(),
   update(items) {
     album = items;
     scene?.setMemories(album);
@@ -25,7 +26,7 @@ scene = mountExperience(
   canvas,
   album,
   (index) => ui.open(index),
-  (active) => ui.setRainHint(active),
+  (active, mode) => ui.setPhotoControls(active, mode),
   (value) => ui.setProgress(value),
   (cycle) => ui.setCycle(cycle),
 );

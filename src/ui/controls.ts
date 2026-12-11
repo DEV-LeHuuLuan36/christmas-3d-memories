@@ -1,9 +1,12 @@
 import {giftConfig, type MemoryDefinition} from '../config';
 import {memoryIndex, prepareMemory} from '../gallery/images';
 
+import type {PhotoEffectMode} from '../gallery/sheet';
+
 interface GiftActions {
   readonly entries: readonly MemoryDefinition[];
-  activateRain(): void;
+  showPhotos(): void;
+  togglePhotoMode(): void;
   update(entries: MemoryDefinition[]): void;
   pause(paused: boolean): void;
 }
@@ -21,6 +24,7 @@ export function mountGiftUI(panel: HTMLElement, actions: GiftActions) {
     <div class="gift-actions" aria-label="Điều khiển trải nghiệm">
       <button type="button" data-sound aria-pressed="false">Nhạc: Tắt</button>
       <button type="button" data-edit aria-expanded="false" aria-controls="gift-gallery">Chỉnh sửa album</button>
+      <button type="button" data-effect>Hiệu ứng: Xoay quanh cây</button>
     </div>
     <section id="gift-gallery" aria-label="Chỉnh sửa album" hidden>
       <div class="gallery-heading">
@@ -146,8 +150,11 @@ export function mountGiftUI(panel: HTMLElement, actions: GiftActions) {
     gallery.hidden = !open;
     edit.setAttribute('aria-expanded',String(open));
   }
-  function setRainHint(active: boolean) {
-    hint.textContent = active ? 'Chạm ảnh để xem lớn · Chạm cây lần nữa để ẩn ảnh' : 'Kéo để xoay · Chạm cây để thả ảnh kỷ niệm';
+  const effect = q<HTMLButtonElement>('[data-effect]');
+  effect.onclick = actions.togglePhotoMode;
+  function setPhotoControls(active: boolean, mode: PhotoEffectMode) {
+    effect.textContent = mode === 'orbit' ? 'Hiệu ứng: Xoay quanh cây' : 'Hiệu ứng: Ảnh rơi';
+    hint.textContent = active ? 'Chạm ảnh để xem lớn · Chạm cây lần nữa để ẩn ảnh' : 'Kéo để xoay · Chạm cây để hiện ảnh kỷ niệm';
   }
   clearDemos.onclick = () => actions.update(actions.entries.filter(item => !item.isDefault));
   edit.onclick = () => setEditor(Boolean(gallery.hidden));
@@ -214,7 +221,7 @@ export function mountGiftUI(panel: HTMLElement, actions: GiftActions) {
           URL.revokeObjectURL(item.imageUrl);
           return;
         }
-        if (!added) actions.activateRain();
+        if (!added) actions.showPhotos();
         actions.update([...actions.entries, item]);
         added++;
       } catch {
@@ -230,7 +237,7 @@ export function mountGiftUI(panel: HTMLElement, actions: GiftActions) {
   };
 
   render();
-  setRainHint(false);
+  setPhotoControls(false, 'orbit');
 
   return {
     setProgress(value: number) {
@@ -241,7 +248,7 @@ export function mountGiftUI(panel: HTMLElement, actions: GiftActions) {
       progress.dataset.cycle = String(cycle);
     },
     render,
-    setRainHint,
+    setPhotoControls,
     open,
     dispose() {
       controller.abort();
