@@ -84,6 +84,32 @@ h1 {
   line-height: 1.35;
   text-align: right;
 }
+.greeting-row {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: .35rem;
+  min-width: 0;
+  pointer-events: auto;
+}
+.greeting-row button {
+  flex: none;
+  padding: .25rem;
+  border: 0;
+  background: transparent;
+  color: var(--champagne);
+}
+.greeting-row input {
+  min-width: 0;
+  width: min(28rem, 55vw);
+  padding: .3rem .45rem;
+  border: 1px solid #766d58;
+  border-radius: .35rem;
+  background: var(--mist);
+  color: var(--pearl);
+  font: inherit;
+  font-size: 16px;
+}
 .author-credit {
   position: absolute; right: 18px; bottom: 16px;
   color: var(--pearl); font-size: 11px; line-height: 1.2; font-weight: 400;
@@ -102,6 +128,51 @@ h1 {
 }
 .author-credit:hover, .author-credit:focus-visible { opacity: .85; }
 .gift-controls { display: contents; }
+.save-card-button {
+  display: none;
+  position: fixed;
+  z-index: 3;
+  right: clamp(.75rem, 4vw, 4rem);
+  bottom: calc(4.7rem + env(safe-area-inset-bottom));
+}
+.gift-controls.is-editor-open .save-card-button {
+  display: block;
+  z-index: 6;
+}
+.letter-modal {
+  position: fixed;
+  z-index: 5;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  background: rgb(4 9 18 / 78%);
+  backdrop-filter: blur(8px);
+}
+.letter-modal article {
+  position: relative;
+  width: min(92vw, 34rem);
+  padding: 1.5rem;
+  border: 1px solid rgb(243 213 155 / 28%);
+  border-radius: 1rem;
+  background: rgb(7 14 27 / 94%);
+  box-shadow: 0 1.5rem 4rem rgb(0 0 0 / 42%);
+}
+.letter-modal article > p:last-child {
+  margin: .8rem 0 0;
+  color: var(--pearl);
+  line-height: 1.65;
+  white-space: pre-wrap;
+}
+.letter-modal [data-letter-close] {
+  position: absolute;
+  top: .55rem;
+  right: .65rem;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 1.3rem;
+}
 .scene-hint {
   grid-row: 3;
   justify-self: center;
@@ -212,11 +283,14 @@ progress {
 
   .letterhead { display: block; }
   #greeting { margin-top: .25rem; font-size: .84rem; text-align: left; }
+  .greeting-row { justify-content: flex-start; }
+  .greeting-row input { width: min(100%, 28rem); }
   .scene-hint { font-size: .68rem; }
   .gift-actions { gap: .08rem; padding: .2rem;  }
   .gift-actions button { min-width: 0; padding: .62rem .48rem; font-size: .69rem; }
   .gift-status { bottom: calc(4.9rem + env(safe-area-inset-bottom)); }
   #gift-gallery { right: .75rem; bottom: calc(5.3rem + env(safe-area-inset-bottom));  }
+  .save-card-button { right: .75rem; bottom: calc(5.3rem + env(safe-area-inset-bottom)); }
 }
 .share-result { margin: .6rem 0; color: var(--champagne); font-size: .8rem; }
 .share-result p { margin: .35rem 0; }

@@ -1,4 +1,4 @@
-import type { MemoryDefinition } from '../config';
+import {SHARE_CONFIG, type MemoryDefinition} from '../config';
 
 export function memoryIndex(index: number, offset: number, count: number): number {
   return count ? ((index + offset) % count + count) % count : -1;
@@ -6,8 +6,8 @@ export function memoryIndex(index: number, offset: number, count: number): numbe
 
 // Keep uploads local, and store only the resized image in the session.
 export async function prepareMemory(file: File): Promise<MemoryDefinition> {
-  if (!file.type.startsWith('image/') || file.size > 12 * 1024 * 1024) {
-    throw new Error('Chỉ hỗ trợ ảnh tối đa 12 MB.');
+  if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > SHARE_CONFIG.maxImageFileSizeBytes) {
+    throw new Error('Chỉ hỗ trợ JPEG, PNG hoặc WebP tối đa 15 MB.');
   }
   const bitmap = await createImageBitmap(file);
   try {
@@ -21,7 +21,14 @@ export async function prepareMemory(file: File): Promise<MemoryDefinition> {
     const encode = (type:string) => new Promise<Blob | null>(resolve => canvas.toBlob(resolve, type, .82));
     let blob = await encode('image/webp');
     if (blob?.type !== 'image/webp') blob = await encode('image/jpeg');
-    if (!blob) throw new Error('Không thể lưu ảnh.');
+    if (!blob || blob.size > SHARE_CONFIG.maxCompressedImageBytes) {
+      let quality = .68;
+      while (blob && blob.size > SHARE_CONFIG.maxCompressedImageBytes && quality > .42) {
+        blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/jpeg', quality));
+        quality -= .08;
+      }
+    }
+    if (!blob || blob.size > SHARE_CONFIG.maxCompressedImageBytes) throw new Error('Ảnh sau nén vẫn vượt quá 450 KB.');
     return {
       id: crypto.randomUUID(),
       isDefault: false,

@@ -1,4 +1,4 @@
-import {giftConfig, memories, SHARE_CONFIG, type MemoryDefinition} from '../config';
+import {giftConfig, memories, SHARE_CONFIG, type MemoryDefinition, type Theme} from '../config';
 import type {PhotoEffectMode} from './sheet';
 
 const {cloudinaryCloudName: cloud, cloudinaryUploadPreset, maxPhotos} = SHARE_CONFIG;
@@ -12,6 +12,9 @@ interface GiftManifest {
   m?: unknown;
   p?: unknown;
   a?: unknown;
+  w?: unknown;
+  l?: unknown;
+  c?: unknown;
 }
 
 export interface GiftState {
@@ -20,6 +23,10 @@ export interface GiftState {
   visible: boolean;
   recipient?: string;
   audioId?: string;
+  greeting: string;
+  letter: string;
+  theme: Theme;
+  shared: boolean;
 }
 
 function sharedEntries(ids: string[]) {
@@ -45,6 +52,10 @@ function parseManifest(data: GiftManifest): GiftState {
     entries: entries.length ? entries : memories.slice(0, maxPhotos),
     visible: entries.length > 0,
     recipient: typeof data.to === 'string' && data.to.trim() ? data.to.trim() : undefined,
+    greeting: typeof data.w === 'string' ? data.w.slice(0, SHARE_CONFIG.maxGreetingLength) : giftConfig.greeting,
+    letter: typeof data.l === 'string' ? data.l.slice(0, SHARE_CONFIG.maxLetterLength) : giftConfig.letter,
+    theme: data.c === 'rose' || data.c === 'arctic' || data.c === 'evergreen' ? data.c : 'champagne',
+    shared: true,
   };
 }
 
@@ -71,6 +82,10 @@ export async function readGift(params: URLSearchParams): Promise<GiftState> {
     entries: entries.length ? entries : memories.slice(0, maxPhotos),
     visible: entries.length > 0,
     recipient: params.get('to')?.trim() || undefined,
+    greeting: giftConfig.greeting,
+    letter: giftConfig.letter,
+    theme: 'champagne',
+    shared: false,
   };
 }
 
@@ -78,6 +93,12 @@ export async function uploadPhoto(memory: MemoryDefinition, signal: AbortSignal)
   if (!memory.imageUrl.startsWith('blob:')) throw new Error('Ảnh không có trên máy.');
   const local = await fetch(memory.imageUrl, {signal});
   const blob = await local.blob();
+  if (blob.size > SHARE_CONFIG.maxCompressedImageBytes) throw new Error('Ảnh sau nén vẫn vượt quá 450 KB.');
+  const hash = await digestBlob(blob);
+  try {
+    const cached = sessionStorage.getItem(`christmas-photo:${hash}`);
+    if (cached && validImageId(cached)) return cached;
+  } catch { /* Storage is optional. */ }
   const form = new FormData();
   form.append('file', blob, blob.type === 'image/webp' ? 'memory.webp' : 'memory.jpg');
   form.append('upload_preset', cloudinaryUploadPreset);
@@ -88,6 +109,7 @@ export async function uploadPhoto(memory: MemoryDefinition, signal: AbortSignal)
   if (!response.ok) throw new Error('Không tải được ảnh lên Cloudinary.');
   const {public_id: id} = await response.json();
   if (!validImageId(id)) throw new Error('Cloudinary trả về mã ảnh không hợp lệ.');
+  try { sessionStorage.setItem(`christmas-photo:${hash}`, id); } catch { /* Storage is optional. */ }
   return id;
 }
 
@@ -96,6 +118,7 @@ export function sharedAudioUrl(id: string) {
 }
 
 export async function uploadAudio(file: File, signal: AbortSignal): Promise<string> {
+  if (!isSupportedAudio(file)) throw new Error('Không hỗ trợ định dạng nhạc này.');
   const body = new FormData();
   body.append('file', file);
   body.append('upload_preset', cloudinaryUploadPreset);
@@ -112,8 +135,22 @@ async function uploadManifest(
   ids: string[],
   signal: AbortSignal,
   audioId?: string,
+  greeting = giftConfig.greeting,
+  letter = giftConfig.letter,
+  theme: Theme = giftConfig.theme,
 ) {
-  const blob = new Blob([JSON.stringify({to: name, m: mode, p: ids, a: audioId})], {type: 'application/json'});
+  const data: Record<string, unknown> = {
+    to: cleanText(name, SHARE_CONFIG.maxNameLength),
+    m: mode,
+    p: ids.slice(0, maxPhotos),
+  };
+  if (audioId) data.a = audioId;
+  if (greeting !== giftConfig.greeting) data.w = cleanText(greeting, SHARE_CONFIG.maxGreetingLength);
+  if (letter !== giftConfig.letter) data.l = cleanText(letter, SHARE_CONFIG.maxLetterLength);
+  if (theme !== giftConfig.theme) data.c = theme;
+  const json = JSON.stringify(data);
+  if (new TextEncoder().encode(json).length > SHARE_CONFIG.maxManifestBytes) throw new Error('Manifest chia sẻ quá lớn.');
+  const blob = new Blob([json], {type: 'application/json'});
   const form = new FormData();
   form.append('file', blob, 'gift.json');
   form.append('upload_preset', cloudinaryUploadPreset);
@@ -140,10 +177,40 @@ function legacyLink(name: string, mode: PhotoEffectMode, ids: string[], audioId?
   return url.toString();
 }
 
-export async function giftLink(name: string, mode: PhotoEffectMode, ids: string[], signal: AbortSignal, audioId?: string) {
-  if (name === giftConfig.recipient && mode === 'orbit' && ids.length === 0 && !audioId) return baseUrl();
+function cleanText(value: string, max: number) {
+  return value.normalize('NFC').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, max);
+}
+
+function rateLimit(signature: string) {
+  const now = Date.now();
   try {
-    const manifestId = await uploadManifest(name, mode, ids, signal, audioId);
+    const history = JSON.parse(localStorage.getItem('christmas-share-times') ?? '[]').filter((value: unknown) => typeof value === 'number' && now - value < 60 * 60_000) as number[];
+    const last = history.at(-1) ?? 0;
+    const previousSignature = localStorage.getItem('christmas-share-signature');
+    if (now - last < SHARE_CONFIG.shareCooldownMs && previousSignature !== signature) return false;
+    if (history.length >= SHARE_CONFIG.maxSharesPerHour && previousSignature !== signature) return false;
+    localStorage.setItem('christmas-share-times', JSON.stringify([...history, now]));
+    localStorage.setItem('christmas-share-signature', signature);
+    return true;
+  } catch {
+    return true;
+  }
+}
+
+const isSupportedAudio = (file: File) => /^(audio\/(mpeg|mp4|ogg|webm)|video\/webm)$/.test(file.type) && file.size <= SHARE_CONFIG.maxAudioSizeBytes;
+
+async function digestBlob(blob: Blob) {
+  const bytes = await blob.arrayBuffer();
+  const digest = await crypto.subtle.digest('SHA-256', bytes);
+  return [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, '0')).join('');
+}
+
+export async function giftLink(name: string, mode: PhotoEffectMode, ids: string[], signal: AbortSignal, audioId?: string, greeting?: string, letter?: string, theme?: Theme) {
+  if (name === giftConfig.recipient && mode === 'orbit' && ids.length === 0 && !audioId && (!greeting || greeting === giftConfig.greeting) && (!letter || letter === giftConfig.letter) && (!theme || theme === giftConfig.theme)) return baseUrl();
+  const signature = JSON.stringify([name, mode, ids.slice(0, maxPhotos), audioId ?? '', greeting ?? '', letter ?? '', theme ?? '']);
+  if (!rateLimit(signature)) throw new Error('Bạn có thể tạo link mới sau ít giây nữa.');
+  try {
+    const manifestId = await uploadManifest(name, mode, ids, signal, audioId, greeting, letter, theme);
     return `${baseUrl()}?g=${encodeURIComponent(manifestId)}`;
   } catch {
     signal.throwIfAborted();

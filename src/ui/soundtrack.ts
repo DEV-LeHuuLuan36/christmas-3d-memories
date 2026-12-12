@@ -75,7 +75,7 @@ export function mountSoundtrack(root: HTMLElement, sound: HTMLButtonElement, id:
     select({name:file.name, src:url, file}, true);
   };
   select(id ? {name:id.split('/').pop()!, src:sharedAudioUrl(id), id} : defaultTrack(), false);
-  return {current: () => track, dispose() {
+  return {current: () => track, play, dispose() {
     revision++; audio.pause(); audio.removeAttribute('src'); audio.load();
     if (track.file && track.src) URL.revokeObjectURL(track.src);
   }};

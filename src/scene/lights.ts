@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {snowfall} from './snow';
+import type {Theme} from '../config';
 
 // One draw call per particle layer. Animation lives on the GPU, not in per-frame buffers.
 export function winterLights() {
@@ -11,6 +12,7 @@ export function winterLights() {
     uIntro: {value: 0},
     uGlow: {value: 0},
     uPixels: {value: 700},
+    uThemeTint: {value: new T.Color('#ffffff')},
   };
 
   function treeCloud() {
@@ -49,12 +51,13 @@ export function winterLights() {
       vertexShader: `
         attribute vec3 factor;
         uniform float uTime, uIntro, uGlow, uPixels;
+        uniform vec3 uThemeTint;
         varying vec3 tint;
         varying float opacity;
         void main() {
           vec3 p = position;
           float s;
-          tint = color;
+          tint = color * uThemeTint;
           float grow = smoothstep(factor.x * .84, factor.x * .84 + .16, uIntro);
           float a = (1. - grow) * 3.8 + uTime * .06;
           p.xz = mat2(cos(a), sin(a), -sin(a), cos(a)) * p.xz * (1. + (1. - grow) * .55);
@@ -169,6 +172,25 @@ export function winterLights() {
   star.position.y = 2.54;
   root.add(star);
 
+  const giftBox = new T.Group();
+  const giftBody = new T.Mesh(
+    new T.BoxGeometry(.56, .42, .56),
+    new T.MeshBasicMaterial({color:'#b98367', transparent:true, opacity:.96}),
+  );
+  const giftRibbon = new T.Mesh(
+    new T.BoxGeometry(.1, .46, .62),
+    new T.MeshBasicMaterial({color:'#f3d59b', transparent:true, opacity:.95}),
+  );
+  giftBox.add(giftBody, giftRibbon);
+  giftBox.position.set(0, -2.35, .15);
+  root.add(giftBox);
+  const giftHitbox = new T.Mesh(
+    new T.BoxGeometry(.9, .8, .9),
+    new T.MeshBasicMaterial({transparent:true, opacity:0, depthWrite:false}),
+  );
+  giftHitbox.position.copy(giftBox.position);
+  root.add(giftHitbox);
+
   const wing = new T.Shape();
   wing.moveTo(0, 0);
   wing.bezierCurveTo(.08, .08, .27, .22, .25, .09);
@@ -208,10 +230,50 @@ export function winterLights() {
     return {body, fly, material, angularSpeed, bobFreq, wingFlapFreq};
   });
 
+  const dustCount = 48;
+  const dustPositions = new Float32Array(dustCount * 3);
+  const dustLife = new Float32Array(dustCount);
+  const dustVelocity = Array.from({length:dustCount}, () => new T.Vector3());
+  const dustGeometry = new T.BufferGeometry();
+  dustGeometry.setAttribute('position', new T.BufferAttribute(dustPositions, 3));
+  const dustMaterial = new T.PointsMaterial({color:'#fff1d0', size:.09, transparent:true, opacity:.8, depthWrite:false, toneMapped:false});
+  const dust = new T.Points(dustGeometry, dustMaterial);
+  dust.frustumCulled = false;
+  root.add(dust);
+  let dustCursor = 0;
+  const emitDust = (position: T.Vector3) => {
+    for (let n = 0; n < 8; n++) {
+      const i = dustCursor++ % dustCount;
+      dustPositions[i*3] = position.x;
+      dustPositions[i*3+1] = position.y;
+      dustPositions[i*3+2] = position.z;
+      dustLife[i] = .5;
+      dustVelocity[i].set((rand()-.5)*.55, .25+rand()*.65, (rand()-.5)*.55);
+    }
+    dustGeometry.attributes.position.needsUpdate = true;
+  };
+
+  const themeTint = (theme: Theme) => {
+    if (theme === 'rose') return '#fff0e8';
+    if (theme === 'arctic') return '#dff3ff';
+    if (theme === 'evergreen') return '#dff3dc';
+    return '#ffffff';
+  };
+  const themeAccent = (theme: Theme) => {
+    if (theme === 'rose') return '#e4a9a9';
+    if (theme === 'arctic') return '#ccecff';
+    if (theme === 'evergreen') return '#b9d7b0';
+    return '#fff1d0';
+  };
+
   return {
     root,
     tree,
     hitbox,
+    star,
+    giftHitbox,
+    giftBox,
+    emitDust,
     snowState: snow.state,
     disposeSnowTextures: snow.disposeTextures,
     butterflyPositions: (camera: T.Camera) => butterflies.map(({body, material, angularSpeed, bobFreq, wingFlapFreq}) => {
@@ -239,7 +301,22 @@ export function winterLights() {
       star.visible = star.material.opacity > .001;
       star.scale.setScalar(1 + glow * .08);
       butterflies.forEach(butterfly => butterfly.fly(t, intro));
-
+      for (let i=0; i<dustCount; i++) {
+        if (dustLife[i] <= 0) continue;
+        dustLife[i] -= .016;
+        dustPositions[i*3] += dustVelocity[i].x * .016;
+        dustPositions[i*3+1] += dustVelocity[i].y * .016;
+        dustPositions[i*3+2] += dustVelocity[i].z * .016;
+      }
+      dustGeometry.attributes.position.needsUpdate = true;
+      dustMaterial.opacity = .8;
+    },
+    setTheme(theme: Theme) {
+      uniforms.uThemeTint.value.set(themeTint(theme));
+      const accent = themeAccent(theme);
+      (star.material as T.MeshBasicMaterial).color.set(accent);
+      (giftBody.material as T.MeshBasicMaterial).color.set(theme === 'evergreen' ? '#5d8a67' : theme === 'arctic' ? '#7aa8c2' : theme === 'rose' ? '#ad6f76' : '#b98367');
+      (giftRibbon.material as T.MeshBasicMaterial).color.set(accent);
     },
   };
 }

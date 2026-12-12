@@ -1,6 +1,6 @@
 import * as T from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
-import type {MemoryDefinition} from '../config';
+import type {MemoryDefinition, Theme} from '../config';
 import {photoDisplay, type PhotoEffectMode} from '../gallery/sheet';
 import {winterLights} from './lights';
 
@@ -11,7 +11,7 @@ type DebugState = {
   cycleCount: number;
   isPhotosVisible: boolean;
   treeVisible: boolean; treeId: string; treeReveal: number;
-  photoCount: number; photoEffectMode: PhotoEffectMode;
+  photoCount: number; photoEffectMode: PhotoEffectMode; theme: Theme;
   treeShape: {height:number; width:number; attributes:string[]; uniforms:string[]};
   cameraPosition: {x:number; y:number; z:number};
   butterflies: ReturnType<ReturnType<typeof winterLights>['butterflyPositions']>;
@@ -31,6 +31,9 @@ export interface SceneExperience {
   togglePhotoMode(): void;
   setMemories(items: MemoryDefinition[]): void;
   pauseRain(paused: boolean): void;
+  setTheme(theme: Theme): void;
+  magicStar(): void;
+  saveCard(data: {title: string; recipient: string; greeting: string}): void;
   dispose(): void;
 }
 
@@ -42,6 +45,8 @@ export function mountExperience(
   onProgress: (value: number) => void,
   onCycle: (cycle: number) => void,
   initialMode: PhotoEffectMode,
+  onOpenLetter?: () => void,
+  onMagicStar?: () => void,
 ): SceneExperience | undefined {
   let renderer: T.WebGLRenderer;
   try {
@@ -50,6 +55,7 @@ export function mountExperience(
       alpha: true,
       antialias: true,
       powerPreference: 'high-performance',
+      preserveDrawingBuffer: true,
     });
   } catch {
     return;
@@ -77,6 +83,7 @@ export function mountExperience(
   const sheet = photoDisplay(camera);
   scene.add(sheet.root);
   let photoEffectMode = initialMode;
+  let currentTheme: Theme = 'champagne';
   sheet.setMemories(initial, photoEffectMode);
   let rainPaused = false;
 
@@ -107,6 +114,7 @@ export function mountExperience(
       treeReveal: lights.tree.material.uniforms.uIntro.value,
       photoCount: memoryCount,
       photoEffectMode,
+      theme: currentTheme,
       get treeShape() {
         const {geometry, material} = lights.tree;
         geometry.computeBoundingBox();
@@ -138,7 +146,7 @@ export function mountExperience(
   };
   const clearHover = () => sheet.hover();
   const onPointerMove = (event: PointerEvent) => {
-    if (isPhotosVisible && !rainPaused && event.pointerType === "mouse") { aim(event); sheet.hover(sheet.pick(ray)); }
+    if (isPhotosVisible && !rainPaused && event.pointerType === "mouse") { aim(event); sheet.hover(sheet.pick(ray)?.index); }
     if (down && Math.hypot(event.clientX - down.x, event.clientY - down.y) > 8) down = undefined;
   };
   const onCancel = (event: PointerEvent) => {
@@ -158,10 +166,23 @@ export function mountExperience(
       return;
     }
     aim(event);
-    const index = isPhotosVisible ? sheet.pick(ray) : undefined;
-    if (index !== undefined) {
-      onPick(index);
-    } else if (ray.intersectObject(lights.hitbox, false).length) {
+    const photoHit = isPhotosVisible ? sheet.pick(ray) : undefined;
+    const treeHit = ray.intersectObject(lights.hitbox, false)[0];
+    const giftHit = ray.intersectObject(lights.giftHitbox, false)[0];
+    const starHit = ray.intersectObject(lights.star, false)[0];
+    const nearest = [photoHit ? {kind: 'photo' as const, distance: photoHit.distance, index: photoHit.index} : undefined,
+      treeHit ? {kind: 'tree' as const, distance: treeHit.distance} : undefined,
+      giftHit ? {kind: 'gift' as const, distance: giftHit.distance} : undefined,
+      starHit ? {kind: 'star' as const, distance: starHit.distance} : undefined]
+      .filter((item): item is NonNullable<typeof item> => Boolean(item))
+      .sort((a, b) => a.distance - b.distance)[0];
+    if (nearest?.kind === 'photo' && nearest.index !== undefined) {
+      onPick(nearest.index);
+    } else if (nearest?.kind === 'gift') {
+      onOpenLetter?.();
+    } else if (nearest?.kind === 'star') {
+      onMagicStar?.();
+    } else if (nearest?.kind === 'tree') {
       setPhotosVisible(!isPhotosVisible);
     }
     down = undefined;
@@ -266,6 +287,49 @@ export function mountExperience(
       clearHover();
       onPhotosChange(true, photoEffectMode);
       updateDebug();
+    },
+    setTheme(theme) {
+      currentTheme = theme;
+      lights.setTheme(theme);
+      updateDebug();
+    },
+    magicStar() {
+      const position = lights.star.getWorldPosition(new T.Vector3());
+      lights.emitDust(position);
+    },
+    saveCard(data) {
+      const card = document.createElement('canvas');
+      card.width = 1600;
+      card.height = 1000;
+      const context = card.getContext('2d');
+      if (!context) return;
+      context.fillStyle = '#050a14';
+      context.fillRect(0, 0, card.width, card.height);
+      context.drawImage(canvas, 0, 0, card.width, card.height);
+      const gradient = context.createLinearGradient(0, 600, 0, card.height);
+      gradient.addColorStop(0, 'rgba(5,10,20,0)');
+      gradient.addColorStop(1, 'rgba(5,10,20,.92)');
+      context.fillStyle = gradient;
+      context.fillRect(0, 600, card.width, 400);
+      context.textAlign = 'center';
+      context.fillStyle = '#fff1d0';
+      context.font = '400 48px Georgia, serif';
+      context.fillText(data.title, card.width / 2, 770);
+      context.fillStyle = '#f3d59b';
+      context.font = '400 28px "Segoe UI", sans-serif';
+      context.fillText(`Gửi ${data.recipient}`, card.width / 2, 820);
+      context.fillStyle = 'rgba(245,241,234,.86)';
+      context.font = '400 25px Georgia, serif';
+      context.fillText(data.greeting, card.width / 2, 870, 1320);
+      card.toBlob((blob) => {
+        if (!blob) return;
+        const url = URL.createObjectURL(blob);
+        const anchor = document.createElement('a');
+        anchor.href = url;
+        anchor.download = 'giang-sinh-vui-ve.png';
+        anchor.click();
+        window.setTimeout(() => URL.revokeObjectURL(url), 0);
+      }, 'image/png');
     },
     setPhotosVisible,
     dispose() {

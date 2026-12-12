@@ -10,6 +10,13 @@
   </head>
   <body>
     <main id="app">
+      <section class="gift-opening" data-gift-opening hidden aria-label="Mở quà Giáng sinh">
+        <div class="gift-opening-card">
+          <p class="eyebrow">Một lời nhắn nhỏ</p>
+          <h2>Có một món quà Giáng sinh gửi đến <span data-opening-name></span></h2>
+          <button type="button" data-open-gift>Mở quà</button>
+        </div>
+      </section>
       <canvas id="scene" aria-hidden="true"></canvas>
       <section class="glass-panel" aria-labelledby="gift-title">
         <header class="letterhead">
@@ -21,7 +28,13 @@
             <button type="button" data-share-icon aria-label="Chia sẻ link" title="Chia sẻ link"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="m8 11 8-5M8 13l8 5"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="5" r="3"/><circle cx="18" cy="19" r="3"/></svg></button>
           </form>
         <h1 id="gift-title"></h1>
-        <p id="greeting"></p></header>
+        <div class="greeting-row">
+          <p id="greeting"></p>
+          <button type="button" data-greeting-edit aria-label="Sửa lời chúc">✎</button>
+          <input data-greeting-input aria-label="Lời chúc" maxlength="140" hidden>
+          <button type="button" data-greeting-save aria-label="Lưu lời chúc" hidden>✓</button>
+        </div>
+        </header>
       </section>
       <a class="author-credit" href="https://github.com/DEV-LeHuuLuan36/christmas-3d-memories" target="_blank" rel="noopener noreferrer">Made by DEV-LeHuuLuan36</a>
     </main>

@@ -35,6 +35,7 @@ function makeCard(memory: MemoryDefinition) {
 
 type Card = ReturnType<typeof makeCard>;
 export type PhotoEffectMode = 'orbit' | 'fall';
+export type PhotoPick = {index: number; distance: number};
 const goldenAngle = 2.3999632;
 
 export function photoDisplay(camera: T.PerspectiveCamera) {
@@ -185,12 +186,12 @@ export function photoDisplay(camera: T.PerspectiveCamera) {
           screenX: viewport.left+(1+pos.x)*viewport.width/2, screenY: viewport.top+(1-pos.y)*viewport.height/2};
       });
     },
-    pick(ray: T.Raycaster): number | undefined {
+    pick(ray: T.Raycaster): PhotoPick | undefined {
       if (!root.visible) return;
-      return ray.intersectObjects(cards.map(card => card.mesh), false)
-        .find(hit => (hit.object as T.Mesh).material instanceof T.MeshBasicMaterial
-          && (hit.object as T.Mesh<T.PlaneGeometry, T.MeshBasicMaterial>).material.opacity > .05)
-        ?.object.userData.index;
+      const hit = ray.intersectObjects(cards.map(card => card.mesh), false)
+        .find(item => (item.object as T.Mesh).material instanceof T.MeshBasicMaterial
+          && (item.object as T.Mesh<T.PlaneGeometry, T.MeshBasicMaterial>).material.opacity > .05);
+      return hit ? {index: hit.object.userData.index as number, distance: hit.distance} : undefined;
     },
     dispose() { cards.forEach(card => card.dispose()); root.removeFromParent(); },
   };

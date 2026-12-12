@@ -3,13 +3,25 @@ export const SHARE_CONFIG = {
   cloudinaryUploadPreset: 'christmas_gift',
   maxPhotos: 20,
   maxAudioSizeBytes: 5 * 1024 * 1024,
+  maxImageFileSizeBytes: 15 * 1024 * 1024,
+  maxCompressedImageBytes: 450 * 1024,
+  maxNameLength: 60,
+  maxGreetingLength: 140,
+  maxLetterLength: 1200,
+  maxManifestBytes: 4 * 1024,
+  shareCooldownMs: 15_000,
+  maxSharesPerHour: 10,
 } as const;
+
+export type Theme = 'champagne' | 'rose' | 'arctic' | 'evergreen';
 
 export interface GiftConfig {
   title: string;
   recipient: string;
   greeting: string;
+  letter: string;
   audioUrl: string;
+  theme: Theme;
 }
 
 export interface MemoryDefinition {
@@ -27,6 +39,8 @@ export const giftConfig: GiftConfig = {
   title: 'Giáng sinh vui vẻ',
   recipient: 'người mình thương',
   greeting: 'Chúc bạn một mùa Giáng sinh thật ấm áp.',
+  letter: 'Mong những ngày cuối năm của bạn thật dịu dàng, có ánh đèn ấm và những điều nhỏ bé đáng nhớ.',
+  theme: 'champagne',
 };
 
 const demoMemories = [
