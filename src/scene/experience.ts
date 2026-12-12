@@ -9,6 +9,10 @@ type DebugState = {
   phase: IntroPhase;
   buildProgress: number;
   cycleCount: number;
+  starScale: number;
+  treeOpacity: number;
+  bloomStrength: number;
+  treeRotationY: number;
   isPhotosVisible: boolean;
   treeVisible: boolean; treeId: string; treeReveal: number;
   photoCount: number; photoEffectMode: PhotoEffectMode; theme: Theme;
@@ -107,10 +111,15 @@ export function mountExperience(
   const activePointers = new Set<number>();
 
   const updateDebug = () => {
+    const animation = lights.animationState();
     window.__CHRISTMAS_DEBUG__ = {
       phase: currentPhase,
       buildProgress: currentProgress,
       cycleCount: currentCycle,
+      starScale: animation.starScale,
+      treeOpacity: animation.treeOpacity,
+      bloomStrength: animation.bloomStrength,
+      treeRotationY: animation.treeRotationY,
       isPhotosVisible,
       treeId: lights.tree.uuid,
       treeVisible: lights.tree.visible && lights.root.parent === scene,
@@ -246,7 +255,7 @@ export function mountExperience(
       currentProgress = 1;
       intro = 1;
       const glowTime = (elapsed - buildDuration) / glowDuration;
-      glow = .5 + .5 * Math.sin(glowTime * Math.PI * 2);
+      glow = .5 - .5 * Math.cos(glowTime * Math.PI * 2);
     } else {
       currentPhase = 'reset';
       const resetProgress = (elapsed - buildDuration - glowDuration) / resetDuration;
@@ -259,7 +268,7 @@ export function mountExperience(
     last = now;
     controls.update();
     camera.updateMatrixWorld();
-    lights.update(time, intro, camera, glow, currentPhase !== 'glow');
+    lights.update(time, intro, camera, glow, currentPhase !== 'glow', dt);
     sheet.update(dt, isPhotosVisible, photoEffectMode, rainPaused);
     updateDebug();
     renderer.render(scene, camera);

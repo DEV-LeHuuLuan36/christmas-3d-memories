@@ -19,6 +19,10 @@ type DebugSnapshot = {
   phase: 'build' | 'glow' | 'reset';
   buildProgress: number;
   cycleCount: number;
+  starScale: number;
+  treeOpacity: number;
+  bloomStrength: number;
+  treeRotationY: number;
   isPhotosVisible: boolean;
   photoEffectMode: 'orbit' | 'fall';
   treeShape: {height:number; width:number; attributes:string[]; uniforms:string[]};
@@ -37,6 +41,10 @@ async function readDebug(page: Page): Promise<DebugSnapshot> {
       phase: debug.phase,
       buildProgress: debug.buildProgress,
       cycleCount: debug.cycleCount,
+      starScale: debug.starScale,
+      treeOpacity: debug.treeOpacity,
+      bloomStrength: debug.bloomStrength,
+      treeRotationY: debug.treeRotationY,
       isPhotosVisible: debug.isPhotosVisible,
       photoEffectMode: debug.photoEffectMode, treeShape: debug.treeShape,
       treeId: debug.treeId, treeVisible: debug.treeVisible, treeReveal: debug.treeReveal,
@@ -93,6 +101,40 @@ test('tree loop exposes build, glow and reset phases', async ({page}) => {
   }).toBeGreaterThanOrEqual(1);
   expect(Date.now() - glowStartedAt).toBeGreaterThanOrEqual(3500);
   expect((await readDebug(page)).phase).toBe('build');
+});
+
+test('tree build to glow transition stays continuous', async ({page}) => {
+  await page.goto('./');
+  await expect.poll(async () => (await readDebug(page)).buildProgress, {timeout: 6000}).toBeGreaterThan(.96);
+
+  const snapshots: Pick<DebugSnapshot, 'phase' | 'starScale' | 'treeOpacity' | 'bloomStrength' | 'treeRotationY'>[] = [];
+  for (let i = 0; i < 18; i++) {
+    snapshots.push(await page.evaluate(() => {
+      const debug = (window as Window & {__CHRISTMAS_DEBUG__: DebugSnapshot}).__CHRISTMAS_DEBUG__;
+      return {
+        phase: debug.phase,
+        starScale: debug.starScale,
+        treeOpacity: debug.treeOpacity,
+        bloomStrength: debug.bloomStrength,
+        treeRotationY: debug.treeRotationY,
+      };
+    }));
+    await page.waitForTimeout(16);
+  }
+
+  expect(snapshots.some((snapshot) => snapshot.phase === 'glow')).toBe(true);
+  for (const snapshot of snapshots) {
+    expect(Number.isFinite(snapshot.starScale)).toBe(true);
+    expect(Number.isFinite(snapshot.treeOpacity)).toBe(true);
+    expect(Number.isFinite(snapshot.bloomStrength)).toBe(true);
+    expect(Number.isFinite(snapshot.treeRotationY)).toBe(true);
+  }
+  for (let i = 1; i < snapshots.length; i++) {
+    expect(Math.abs(snapshots[i].starScale - snapshots[i - 1].starScale)).toBeLessThan(.08);
+    expect(Math.abs(snapshots[i].treeOpacity - snapshots[i - 1].treeOpacity)).toBeLessThan(.08);
+    expect(Math.abs(snapshots[i].bloomStrength - snapshots[i - 1].bloomStrength)).toBeLessThan(.12);
+    expect(Math.abs(snapshots[i].treeRotationY - snapshots[i - 1].treeRotationY)).toBeLessThan(.08);
+  }
 });
 
 test('tree hitbox opens real 3D falling photos and uploaded photos', async ({page}, info) => {

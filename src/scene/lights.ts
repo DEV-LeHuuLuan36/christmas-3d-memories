@@ -7,10 +7,13 @@ export function winterLights() {
   let seed = 192412;
   const rand = () => ((seed = Math.imul(seed, 1664525) + 1013904223 | 0) >>> 0) / 4294967296;
   const root = new T.Group();
+  const treeGroup = new T.Group();
+  root.add(treeGroup);
   const uniforms = {
     uTime: {value: 0},
     uIntro: {value: 0},
     uGlow: {value: 0},
+    uTreeOpacity: {value: 1},
     uPixels: {value: 700},
     uThemeTint: {value: new T.Color('#ffffff')},
   };
@@ -50,7 +53,7 @@ export function winterLights() {
       blending: T.AdditiveBlending,
       vertexShader: `
         attribute vec3 factor;
-        uniform float uTime, uIntro, uGlow, uPixels;
+        uniform float uTime, uIntro, uGlow, uTreeOpacity, uPixels;
         uniform vec3 uThemeTint;
         varying vec3 tint;
         varying float opacity;
@@ -58,11 +61,11 @@ export function winterLights() {
           vec3 p = position;
           float s;
           tint = color * uThemeTint;
-          float grow = smoothstep(factor.x * .84, factor.x * .84 + .16, uIntro);
+          float grow = 1. - smoothstep(uIntro - .10, uIntro, factor.x);
           float a = (1. - grow) * 3.8 + uTime * .06;
           p.xz = mat2(cos(a), sin(a), -sin(a), cos(a)) * p.xz * (1. + (1. - grow) * .55);
           p.y -= (1. - grow) * .55;
-          opacity = grow * (.47 + .52 * factor.z) * (.93 + .07 * sin(factor.x * 82. + uTime))
+          opacity = grow * uTreeOpacity * (.47 + .52 * factor.z) * (.93 + .07 * sin(factor.x * 82. + uTime))
             * (1. + uGlow * .28);
           s = (.025 + .044 * pow(factor.y, 3.)) * (1. + uGlow * .18);
           vec4 eye = modelViewMatrix * vec4(p, 1.);
@@ -81,7 +84,7 @@ export function winterLights() {
     });
     const points = new T.Points(geometry, material);
     points.frustumCulled = false;
-    root.add(points);
+    treeGroup.add(points);
     return points;
   }
 
@@ -104,7 +107,7 @@ export function winterLights() {
     geometry.setAttribute('position', new T.Float32BufferAttribute(positions, 3));
     geometry.setAttribute('factor', new T.Float32BufferAttribute(progress, 3));
     geometry.setAttribute('color', new T.Float32BufferAttribute(colors, 3));
-    const guideUniforms = {uTime: {value: 0}, uProgress: {value: 0}, uPixels: {value: 700}};
+    const guideUniforms = {uTime: {value: 0}, uProgress: {value: 0}, uOpacity: {value: 1}, uPixels: {value: 700}};
     const material = new T.ShaderMaterial({
       uniforms: guideUniforms,
       vertexColors: true,
@@ -113,14 +116,15 @@ export function winterLights() {
       blending: T.AdditiveBlending,
       vertexShader: `
         attribute vec3 factor;
-        uniform float uTime, uProgress, uPixels;
+        uniform float uTime, uProgress, uOpacity, uPixels;
         varying vec3 tint;
         varying float opacity;
         void main() {
           tint = color;
           float reveal = smoothstep(factor.x - .035, factor.x + .035, uProgress);
+          float leadingFade = 1. - smoothstep(.88, 1., factor.x) * smoothstep(.88, 1., uProgress);
           float pulse = .76 + .24 * sin(uTime * 4. + factor.y * 18.);
-          opacity = reveal * (.58 + .35 * pulse);
+          opacity = reveal * leadingFade * uOpacity * (.58 + .35 * pulse);
           vec3 p = position;
           float a = uTime * .18;
           p.xz = mat2(cos(a), sin(a), -sin(a), cos(a)) * p.xz;
@@ -140,7 +144,7 @@ export function winterLights() {
     });
     const points = new T.Points(geometry, material);
     points.frustumCulled = false;
-    root.add(points);
+    treeGroup.add(points);
     return {points, uniforms: guideUniforms};
   }
 
@@ -154,7 +158,7 @@ export function winterLights() {
   );
   hitbox.position.y = 0.02;
   hitbox.userData.treeHitbox = true;
-  root.add(hitbox);
+  treeGroup.add(hitbox);
 
   const starShape = new T.Shape();
   for (let i = 0; i < 8; i++) {
@@ -170,7 +174,8 @@ export function winterLights() {
     new T.MeshBasicMaterial({color: '#fff1d0', side: T.DoubleSide, transparent: true}),
   );
   star.position.y = 2.54;
-  root.add(star);
+  treeGroup.add(star);
+  star.visible = true;
 
   const wing = new T.Shape();
   wing.moveTo(0, 0);
@@ -253,6 +258,16 @@ export function winterLights() {
   let celebrationStart = -Infinity;
   let celebrationRunning = false;
   let activeThemeColor = THEME_COLORS.champagne;
+  let currentGlow = 0;
+  let currentTreeOpacity = 1;
+  let currentGuideOpacity = 1;
+  let currentStarOpacity = 0;
+  let currentStarScale = 1;
+  let currentRotSpeed = .04;
+  const smoothTo = (current: number, target: number, dt: number) =>
+    current + (target - current) * (1 - Math.exp(-5.5 * dt));
+  const smoothstep = (edge0: number, edge1: number, value: number) =>
+    T.MathUtils.smoothstep(value, edge0, edge1);
   const startCelebration = (time: number) => {
     celebrationStart = time;
     celebrationRunning = true;
@@ -300,18 +315,28 @@ export function winterLights() {
       snow.resize(mobile);
       guide.points.geometry.setDrawRange(0, mobile ? 240 : 420);
     },
-    update(t: number, intro: number, camera: T.Camera, glow = 0, guideVisible = true) {
+    update(t: number, intro: number, camera: T.Camera, glow = 0, guideVisible = true, dt = 1 / 60) {
+      const clampedDt = Math.min(Math.max(dt, 0), .05);
+      currentGlow = smoothTo(currentGlow, Math.max(0, glow), clampedDt);
+      currentTreeOpacity = smoothTo(currentTreeOpacity, intro, clampedDt);
+      currentGuideOpacity = smoothTo(currentGuideOpacity, guideVisible ? 1 : 0, clampedDt);
+      const starReveal = smoothstep(.80, 1, intro);
+      currentStarOpacity = smoothTo(currentStarOpacity, starReveal * (.82 + currentGlow * .18), clampedDt);
+      currentStarScale = smoothTo(currentStarScale, 1 + currentGlow * .08, clampedDt);
+      currentRotSpeed = smoothTo(currentRotSpeed, .04 + currentGlow * .012, clampedDt);
+      treeGroup.rotation.y += currentRotSpeed * clampedDt;
       snow.update(t);
       uniforms.uTime.value = t;
       uniforms.uIntro.value = intro;
-      uniforms.uGlow.value = glow;
+      uniforms.uGlow.value = currentGlow;
+      uniforms.uTreeOpacity.value = currentTreeOpacity;
       guide.uniforms.uTime.value = t;
       guide.uniforms.uProgress.value = intro;
-      guide.points.visible = guideVisible && intro > 0.002 && intro < 1.02;
+      guide.uniforms.uOpacity.value = currentGuideOpacity;
+      guide.points.visible = true;
       star.quaternion.copy(camera.quaternion);
-      star.material.opacity = T.MathUtils.smoothstep(intro, .85, 1) * (.82 + glow * .18);
-      star.visible = star.material.opacity > .001;
-      star.scale.setScalar(1 + glow * .08);
+      star.material.opacity = currentStarOpacity;
+      star.scale.setScalar(currentStarScale);
       butterflies.forEach(butterfly => butterfly.fly(t, intro));
       for (let i=0; i<dustCount; i++) {
         if (dustLife[i] <= 0) continue;
@@ -363,5 +388,12 @@ export function winterLights() {
       uniforms.uThemeTint.value.set('#ffffff');
       (star.material as T.MeshBasicMaterial).color.set(activeThemeColor);
     },
+    animationState: () => ({
+      starScale: currentStarScale,
+      treeOpacity: currentTreeOpacity,
+      bloomStrength: currentGlow,
+      glowBoost: currentGlow,
+      treeRotationY: treeGroup.rotation.y,
+    }),
   };
 }
