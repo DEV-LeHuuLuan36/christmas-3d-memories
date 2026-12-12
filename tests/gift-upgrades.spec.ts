@@ -25,6 +25,22 @@ test('greeting and letter can be edited without changing the address', async ({p
   await page.locator('[data-greeting-input]').fill('Lời chúc mới thật ấm áp.');
   await page.locator('[data-greeting-save]').click();
   await expect(page.locator('#greeting')).toHaveText('Lời chúc mới thật ấm áp.');
+  await expect(page.locator('#greeting')).toBeVisible();
+  await expect(page.locator('[data-greeting-edit]')).toBeVisible();
+  await expect(page.locator('[data-greeting-input]')).toBeHidden();
+  await page.locator('[data-greeting-edit]').click();
+  await expect(page.locator('[data-greeting-input]')).toBeVisible();
+  await page.locator('[data-greeting-input]').fill('Lời chúc bằng Enter.');
+  await page.locator('[data-greeting-input]').press('Enter');
+  await expect(page.locator('#greeting')).toHaveText('Lời chúc bằng Enter.');
+  await expect(page.locator('#greeting')).toBeVisible();
+  await expect(page.locator('[data-greeting-edit]')).toBeVisible();
+  await page.locator('[data-greeting-edit]').click();
+  await page.locator('[data-greeting-input]').fill('Không lưu');
+  await page.locator('[data-greeting-input]').press('Escape');
+  await expect(page.locator('#greeting')).toHaveText('Lời chúc bằng Enter.');
+  await expect(page.locator('#greeting')).toBeVisible();
+  await expect(page.locator('[data-greeting-edit]')).toBeVisible();
   expect(await page.evaluate(() => location.href)).toBe(cleanUrl);
 
   await page.getByRole('button', {name: 'Chỉnh sửa', exact: true}).click();

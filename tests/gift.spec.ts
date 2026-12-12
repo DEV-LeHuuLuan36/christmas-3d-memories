@@ -449,6 +449,15 @@ test('recipient title and inline personalization persist without rewriting the U
   await input.fill('   ');
   await page.getByRole('button',{name:'Lưu tên người nhận'}).click();
   await expect(page.locator('#recipient')).toHaveText('Gửi người mình thương');
+  await expect(page.locator('#recipient')).toBeVisible();
+  await expect(page.locator('[data-recipient-edit]')).toBeVisible();
+  await page.locator('[data-recipient-edit]').click();
+  await expect(page.locator('[data-recipient-input]')).toBeVisible();
+  await page.locator('[data-recipient-input]').fill('Không lưu tên');
+  await page.locator('[data-recipient-input]').press('Escape');
+  await expect(page.locator('#recipient')).toHaveText('Gửi người mình thương');
+  await expect(page.locator('#recipient')).toBeVisible();
+  await expect(page.locator('[data-recipient-edit]')).toBeVisible();
 });
 
 test('butterfly palette is diverse and movement is intentionally slow', async ({page}) => {

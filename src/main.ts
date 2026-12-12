@@ -30,19 +30,23 @@ async function start() {
   const greetingSave = document.querySelector<HTMLButtonElement>('[data-greeting-save]')!;
   greetingText.textContent = greeting;
   function editGreeting(active: boolean) {
-    greetingText.hidden = greetingEdit.hidden = !active;
+    greetingText.hidden = greetingEdit.hidden = active;
     greetingInput.hidden = greetingSave.hidden = !active;
     if (active) { greetingInput.value = greeting; greetingInput.focus(); greetingInput.select(); }
     else greetingEdit.focus();
   }
-  greetingEdit.onclick = () => editGreeting(true);
-  greetingSave.onclick = () => {
+  function saveGreeting() {
     greeting = greetingInput.value.normalize('NFC').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, SHARE_CONFIG.maxGreetingLength) || giftConfig.greeting;
     greetingText.textContent = greeting;
     try { localStorage.setItem('christmas-greeting', greeting); } catch { /* Storage is optional. */ }
     editGreeting(false);
+  }
+  greetingEdit.onclick = () => editGreeting(true);
+  greetingSave.onclick = saveGreeting;
+  greetingInput.onkeydown = event => {
+    if (event.key === 'Escape') editGreeting(false);
+    else if (event.key === 'Enter') { event.preventDefault(); saveGreeting(); }
   };
-  greetingInput.onkeydown = event => { if (event.key === 'Escape') editGreeting(false); };
 
   const canvas = document.querySelector<HTMLCanvasElement>('#scene')!;
   const panel = document.querySelector<HTMLElement>('.glass-panel')!;
