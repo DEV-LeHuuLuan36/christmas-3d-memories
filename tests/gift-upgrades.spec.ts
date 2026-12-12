@@ -71,7 +71,7 @@ test('save card downloads a PNG action without changing the scene state', async 
   await expect.poll(() => page.evaluate(() => window.__CHRISTMAS_DEBUG__!.treeId)).toBe(before);
 });
 
-test('letter preview has no gift box, exposes the full letter, and celebrates on close', async ({page}) => {
+test('letter preview opens an envelope before the full letter and celebrates on close', async ({page}) => {
   await page.goto('./');
   await page.getByRole('button', {name: 'Chỉnh sửa', exact: true}).click();
   await expect(page.locator('.gallery-heading [data-save-card]')).toBeVisible();
@@ -79,18 +79,26 @@ test('letter preview has no gift box, exposes the full letter, and celebrates on
   await page.getByRole('button', {name: 'Xem thử thư & pháo hoa', exact: true}).click();
 
   const modal = page.locator('[data-letter-modal]');
+  const envelope = modal.locator('[data-letter-envelope]');
   await expect(modal).toBeVisible();
+  await expect(envelope).toHaveAttribute('data-state', 'closed');
+  await expect(modal).toContainText('Chạm vào phong bì để mở thư');
+  await expect(modal.locator('[data-letter-sheet]')).toBeHidden();
+  expect(await page.evaluate(() => window.__CHRISTMAS_DEBUG__!.giftMeshCount)).toBe(0);
+
+  await envelope.click();
+  await expect(envelope).toHaveAttribute('data-state', 'opened');
+  await expect(modal.locator('[data-letter-sheet]')).toBeVisible();
   await expect(modal).toContainText('Lá thư Giáng sinh');
   await expect(modal).toContainText('Gửi người mình thương');
   await expect(modal).toContainText('Thương mến,');
-  expect(await page.evaluate(() => window.__CHRISTMAS_DEBUG__!.giftMeshCount)).toBe(0);
 
   await modal.getByRole('button', {name: 'Đóng thư'}).click();
   await expect(page.locator('[data-celebration-message]')).toBeVisible();
   await expect.poll(() => page.evaluate(() => window.__CHRISTMAS_DEBUG__!.fireworksActive)).toBe(true);
 });
 
-test('theme swatches visibly recolor the whole tree', async ({page}) => {
+test('theme swatches visibly recolor the whole tree and move active state', async ({page}) => {
   await page.goto('./');
   await page.getByRole('button', {name: 'Chỉnh sửa', exact: true}).click();
   const expected = [
@@ -104,5 +112,9 @@ test('theme swatches visibly recolor the whole tree', async ({page}) => {
     await expect(swatch).toHaveCSS('background-color', color);
     await swatch.click();
     await expect.poll(() => page.evaluate(() => window.__CHRISTMAS_DEBUG__!.treeColor)).toBe(hex);
+    await expect(swatch).toHaveAttribute('aria-pressed', 'true');
+    await expect(swatch).toHaveClass(/is-active/);
+    await expect(page.locator('.theme-swatch.is-active')).toHaveCount(1);
+    await expect(page.locator('.theme-swatch[aria-pressed="true"]')).toHaveCount(1);
   }
 });

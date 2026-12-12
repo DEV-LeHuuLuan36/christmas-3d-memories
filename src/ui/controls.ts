@@ -65,7 +65,23 @@ export function mountGiftUI(panel: HTMLElement, actions: GiftActions) {
       <p class="album-count" role="status"></p><div data-memories></div>
     </section>
     <dialog class="photo-zoom" aria-label="Ảnh phóng to" tabindex="-1"><img alt=""></dialog>
-    <section class="letter-modal" data-letter-modal role="dialog" aria-modal="true" aria-label="Lá thư Giáng sinh" hidden><article><button type="button" data-letter-close aria-label="Đóng thư">×</button><p class="eyebrow" data-letter-title></p><p data-letter-recipient></p><p data-letter-content></p><p data-letter-signature></p></article></section>
+    <section class="letter-modal" data-letter-modal role="dialog" aria-modal="true" aria-label="Lá thư Giáng sinh" hidden>
+      <button class="letter-envelope" data-letter-envelope data-state="closed" type="button" aria-label="Mở phong bì">
+        <span class="letter-envelope-body" aria-hidden="true">
+          <span class="letter-envelope-flap" data-letter-flap><span class="letter-seal">✦</span></span>
+          <span class="letter-envelope-fold letter-envelope-fold-left"></span>
+          <span class="letter-envelope-fold letter-envelope-fold-right"></span>
+        </span>
+        <span class="letter-envelope-hint">Chạm vào phong bì để mở thư</span>
+      </button>
+      <article class="letter-sheet" data-letter-sheet hidden>
+        <button type="button" data-letter-close aria-label="Đóng thư">×</button>
+        <p class="eyebrow" data-letter-title></p>
+        <p data-letter-recipient></p>
+        <p data-letter-content></p>
+        <p data-letter-signature></p>
+      </article>
+    </section>
   `;
   panel.append(root);
   const q = <T extends HTMLElement>(selector: string) => root.querySelector<T>(selector)!;
@@ -102,7 +118,7 @@ export function mountGiftUI(panel: HTMLElement, actions: GiftActions) {
     letterInput.value = actions.letter;
     letterTitleInput.value = actions.letterTitle;
     letterSignatureInput.value = actions.signature;
-    root.querySelectorAll<HTMLButtonElement>('[data-theme]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.theme === actions.theme)));
+    syncThemeButtons();
     entries.forEach((memory,index) => {
       const row = document.createElement('div'); row.className = 'album-row';
       row.innerHTML = '<img width="44" height="44" alt=""><button class="album-preview" aria-haspopup="dialog"><strong></strong><small></small></button><button data-modify>Sửa</button><button data-remove>Xóa</button>';
@@ -128,22 +144,53 @@ export function mountGiftUI(panel: HTMLElement, actions: GiftActions) {
   letterInput.oninput=()=>actions.setLetter(letterInput.value);
   letterTitleInput.oninput=()=>actions.setLetterTitle(letterTitleInput.value);
   letterSignatureInput.oninput=()=>actions.setSignature(letterSignatureInput.value);
-  root.querySelectorAll<HTMLButtonElement>('[data-theme]').forEach(button=>button.onclick=()=>actions.setTheme(button.dataset.theme as Theme));
+  function syncThemeButtons() {
+    root.querySelectorAll<HTMLButtonElement>('[data-theme]').forEach(button => {
+      const activeTheme = button.dataset.theme === actions.theme;
+      button.setAttribute('aria-pressed', String(activeTheme));
+      button.classList.toggle('is-active', activeTheme);
+    });
+  }
+  root.querySelectorAll<HTMLButtonElement>('[data-theme]').forEach(button=>button.onclick=()=>{
+    actions.setTheme(button.dataset.theme as Theme);
+    syncThemeButtons();
+  });
   saveCard.onclick=()=>actions.saveCard();
   const letterTitle=q<HTMLElement>('[data-letter-title]');
   const letterRecipient=q<HTMLElement>('[data-letter-recipient]');
   const letterContent=q<HTMLElement>('[data-letter-content]');
   const letterSignature=q<HTMLElement>('[data-letter-signature]');
+  const envelope=q<HTMLButtonElement>('[data-letter-envelope]');
+  const letterSheet=q<HTMLElement>('[data-letter-sheet]');
+  let letterRevealTimer: number | undefined;
   function openLetter(){
-    letterTitle.textContent=actions.letterTitle;
-    letterRecipient.textContent=`Gửi ${actions.recipient}`;
-    letterContent.textContent=actions.letter;
-    letterSignature.textContent=actions.signature;
+    window.clearTimeout(letterRevealTimer);
+    letterTitle.textContent=actions.letterTitle.normalize('NFC');
+    letterRecipient.textContent=`Gửi ${actions.recipient.normalize('NFC')}`;
+    letterContent.textContent=actions.letter.normalize('NFC');
+    letterSignature.textContent=actions.signature.normalize('NFC');
+    envelope.dataset.state='closed';
+    letterSheet.hidden=true;
     letterModal.hidden=false;
+    envelope.focus();
   }
+  function openEnvelope() {
+    if (envelope.dataset.state === 'opened') return;
+    envelope.dataset.state='opened';
+    letterRevealTimer=window.setTimeout(()=>{letterSheet.hidden=false; q<HTMLButtonElement>('[data-letter-close]').focus();}, 550);
+  }
+  envelope.onclick=openEnvelope;
+  envelope.onkeydown=event=>{
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      openEnvelope();
+    }
+  };
   actions.openLetter = openLetter;
   const closeLetter=()=>{
+    window.clearTimeout(letterRevealTimer);
     letterModal.hidden=true;
+    letterSheet.hidden=true;
     soundtrack.play().catch(()=>undefined);
     actions.celebrate();
     celebrationMessage.hidden=false;
