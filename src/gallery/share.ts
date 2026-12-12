@@ -14,6 +14,8 @@ interface GiftManifest {
   a?: unknown;
   w?: unknown;
   l?: unknown;
+  h?: unknown;
+  s?: unknown;
   c?: unknown;
 }
 
@@ -24,7 +26,9 @@ export interface GiftState {
   recipient?: string;
   audioId?: string;
   greeting: string;
+  letterTitle: string;
   letter: string;
+  signature: string;
   theme: Theme;
   shared: boolean;
 }
@@ -53,7 +57,9 @@ function parseManifest(data: GiftManifest): GiftState {
     visible: entries.length > 0,
     recipient: typeof data.to === 'string' && data.to.trim() ? data.to.trim() : undefined,
     greeting: typeof data.w === 'string' ? data.w.slice(0, SHARE_CONFIG.maxGreetingLength) : giftConfig.greeting,
+    letterTitle: typeof data.h === 'string' && data.h.trim() ? data.h.slice(0, 120) : giftConfig.letterTitle,
     letter: typeof data.l === 'string' ? data.l.slice(0, SHARE_CONFIG.maxLetterLength) : giftConfig.letter,
+    signature: typeof data.s === 'string' && data.s.trim() ? data.s.slice(0, 120) : giftConfig.signature,
     theme: data.c === 'rose' || data.c === 'arctic' || data.c === 'evergreen' ? data.c : 'champagne',
     shared: true,
   };
@@ -83,7 +89,9 @@ export async function readGift(params: URLSearchParams): Promise<GiftState> {
     visible: entries.length > 0,
     recipient: params.get('to')?.trim() || undefined,
     greeting: giftConfig.greeting,
+    letterTitle: giftConfig.letterTitle,
     letter: giftConfig.letter,
+    signature: giftConfig.signature,
     theme: 'champagne',
     shared: false,
   };
@@ -138,6 +146,8 @@ async function uploadManifest(
   greeting = giftConfig.greeting,
   letter = giftConfig.letter,
   theme: Theme = giftConfig.theme,
+  letterTitle = giftConfig.letterTitle,
+  signature = giftConfig.signature,
 ) {
   const data: Record<string, unknown> = {
     to: cleanText(name, SHARE_CONFIG.maxNameLength),
@@ -147,6 +157,8 @@ async function uploadManifest(
   if (audioId) data.a = audioId;
   if (greeting !== giftConfig.greeting) data.w = cleanText(greeting, SHARE_CONFIG.maxGreetingLength);
   if (letter !== giftConfig.letter) data.l = cleanText(letter, SHARE_CONFIG.maxLetterLength);
+  if (letterTitle !== giftConfig.letterTitle) data.h = cleanText(letterTitle, 120);
+  if (signature !== giftConfig.signature) data.s = cleanText(signature, 120);
   if (theme !== giftConfig.theme) data.c = theme;
   const json = JSON.stringify(data);
   if (new TextEncoder().encode(json).length > SHARE_CONFIG.maxManifestBytes) throw new Error('Manifest chia sẻ quá lớn.');
@@ -205,12 +217,12 @@ async function digestBlob(blob: Blob) {
   return [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, '0')).join('');
 }
 
-export async function giftLink(name: string, mode: PhotoEffectMode, ids: string[], signal: AbortSignal, audioId?: string, greeting?: string, letter?: string, theme?: Theme) {
-  if (name === giftConfig.recipient && mode === 'orbit' && ids.length === 0 && !audioId && (!greeting || greeting === giftConfig.greeting) && (!letter || letter === giftConfig.letter) && (!theme || theme === giftConfig.theme)) return baseUrl();
-  const signature = JSON.stringify([name, mode, ids.slice(0, maxPhotos), audioId ?? '', greeting ?? '', letter ?? '', theme ?? '']);
+export async function giftLink(name: string, mode: PhotoEffectMode, ids: string[], signal: AbortSignal, audioId?: string, greeting?: string, letter?: string, theme?: Theme, letterTitle?: string, letterSignature?: string) {
+  if (name === giftConfig.recipient && mode === 'orbit' && ids.length === 0 && !audioId && (!greeting || greeting === giftConfig.greeting) && (!letter || letter === giftConfig.letter) && (!theme || theme === giftConfig.theme) && (!letterTitle || letterTitle === giftConfig.letterTitle) && (!letterSignature || letterSignature === giftConfig.signature)) return baseUrl();
+  const signature = JSON.stringify([name, mode, ids.slice(0, maxPhotos), audioId ?? '', greeting ?? '', letter ?? '', theme ?? '', letterTitle ?? '', letterSignature ?? '']);
   if (!rateLimit(signature)) throw new Error('Bạn có thể tạo link mới sau ít giây nữa.');
   try {
-    const manifestId = await uploadManifest(name, mode, ids, signal, audioId, greeting, letter, theme);
+    const manifestId = await uploadManifest(name, mode, ids, signal, audioId, greeting, letter, theme, letterTitle, letterSignature);
     return `${baseUrl()}?g=${encodeURIComponent(manifestId)}`;
   } catch {
     signal.throwIfAborted();

@@ -279,7 +279,7 @@ test('upload from tree leads the rain and a long filename stays inside the edito
   await row.getByRole('button', {name:'Sửa'}).click();
   await panel.getByLabel('Chú thích').fill('Đêm Giáng sinh');
   await panel.getByLabel('Ngày', {exact:true}).fill('24/12/2026');
-  await panel.getByRole('button', {name:'Lưu'}).click();
+  await panel.getByRole('button', {name:'Lưu', exact:true}).click();
   await expect(row.locator('small')).toHaveText('24/12/2026 · Đêm Giáng sinh');
   await row.getByRole('button', {name:'Xóa'}).click();
   await expect(panel.locator('.album-row')).toHaveCount(0);

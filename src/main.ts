@@ -17,7 +17,9 @@ async function start() {
   const gift = await readGift(new URLSearchParams(location.search));
   let recipient = gift.recipient || giftConfig.recipient;
   let greeting = storedGreeting(gift.greeting, gift.shared);
+  let letterTitle = gift.letterTitle;
   let letter = gift.letter;
+  let signature = gift.signature;
   let theme: Theme = gift.theme;
   document.documentElement.dataset.theme = theme;
 
@@ -58,14 +60,19 @@ async function start() {
     get entries() { return album; },
     get recipient() { return recipientName(); },
     get greeting() { return greeting; },
+    get letterTitle() { return letterTitle; },
     get letter() { return letter; },
+    get signature() { return signature; },
     get theme() { return theme; },
     showPhotos: () => scene?.setPhotosVisible(true),
     togglePhotoMode: () => scene?.togglePhotoMode(),
+    setLetterTitle(value) { letterTitle = value.normalize('NFC').slice(0, 120); },
     setLetter(value) { letter = value.normalize('NFC').slice(0, SHARE_CONFIG.maxLetterLength); },
+    setSignature(value) { signature = value.normalize('NFC').slice(0, 120); },
     setTheme(value) { theme = value; document.documentElement.dataset.theme = value; scene?.setTheme(value); },
     openLetter: () => ui.openLetter(),
-    saveCard: () => scene?.saveCard({recipient: recipientName(), greeting, title: giftConfig.title}),
+    celebrate: () => scene?.celebrate(),
+    saveCard: () => scene?.saveCard({recipient: recipientName(), greeting, title: giftConfig.title, letterTitle, signature}),
     update(items) {
       album = items.slice(0, SHARE_CONFIG.maxPhotos);
       scene?.setMemories(album);
@@ -80,7 +87,6 @@ async function start() {
     (value) => ui.setProgress(value),
     (cycle) => ui.setCycle(cycle),
     gift.mode,
-    () => ui.openLetter(),
     () => scene?.magicStar(),
   );
   scene?.setTheme(theme);
@@ -95,6 +101,7 @@ async function start() {
       window.setTimeout(() => { opening.hidden = true; opening.classList.remove('is-closing'); }, 360);
       scene?.replay();
       void ui.playMusic();
+      ui.openLetter();
     };
   }
 

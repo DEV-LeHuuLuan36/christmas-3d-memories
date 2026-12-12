@@ -10,13 +10,18 @@ interface GiftActions {
   readonly entries: readonly MemoryDefinition[];
   readonly recipient: string;
   readonly greeting: string;
+  readonly letterTitle: string;
   readonly letter: string;
+  readonly signature: string;
   readonly theme: Theme;
   showPhotos(): void;
   togglePhotoMode(): void;
+  setLetterTitle(value: string): void;
   setLetter(value: string): void;
+  setSignature(value: string): void;
   setTheme(value: Theme): void;
   openLetter(): void;
+  celebrate(): void;
   saveCard(): void;
   update(entries: MemoryDefinition[]): void;
   pause(paused: boolean): void;
@@ -37,27 +42,30 @@ export function mountGiftUI(panel: HTMLElement, actions: GiftActions) {
     <div class="scene-hint"><span role="status"></span></div>
     <progress max="1" value="0" data-cycle="0" aria-label="Tiến độ thắp sáng cây thông"></progress>
     <p class="gift-status" role="status"></p>
+    <p class="celebration-message" data-celebration-message hidden>Chúc mừng Giáng sinh an lành</p>
     <div class="gift-actions" aria-label="Điều khiển trải nghiệm">
       <button type="button" data-sound aria-pressed="false">Nhạc: Tắt</button>
       <button type="button" data-effect>Hiệu ứng: Xoay quanh cây</button>
       <button type="button" data-edit aria-expanded="false" aria-controls="gift-gallery">Chỉnh sửa</button>
     </div>
-    <button type="button" class="save-card-button" data-save-card>Lưu thiệp</button>
     <section id="gift-gallery" aria-label="Chỉnh sửa" hidden>
-      <div class="gallery-heading"><div><p class="eyebrow">Không gian kỷ niệm</p><h2>Chỉnh sửa</h2></div><button type="button" data-gallery-header-close aria-label="Đóng chỉnh sửa">Đóng</button></div>
+      <div class="gallery-heading"><div><p class="eyebrow">Không gian kỷ niệm</p><h2>Chỉnh sửa</h2></div><div class="gallery-heading-actions"><button type="button" data-save-card>Lưu thiệp</button><button type="button" data-gallery-header-close aria-label="Đóng chỉnh sửa">Đóng</button></div></div>
       <div class="album-tools"><button type="button" data-upload>+ Thêm ảnh</button><input type="file" accept="image/*" multiple hidden><button type="button" data-clear-demos>Xóa ảnh mẫu</button><button type="button" data-share title="Tải ảnh và nhạc đã chọn lên Cloudinary và tạo liên kết">Chia sẻ link</button></div>
       <div class="share-result" hidden><p data-share-status role="status"></p><div data-share-output hidden><input aria-label="Link đã tạo" readonly><button type="button" data-copy>Sao chép</button></div></div>
       <section class="personalization" aria-label="Cá nhân hóa">
-        <label class="field-label" for="letter-input">Thư tay Giáng sinh</label>
+        <label class="field-label" for="letter-title-input">Thư tay Giáng sinh</label>
+        <input id="letter-title-input" data-letter-title-input maxlength="120" aria-label="Tiêu đề thư">
         <textarea id="letter-input" data-letter-input maxlength="1200" rows="4" aria-label="Thư tay Giáng sinh"></textarea>
-        <small class="field-help">Tối đa 1200 ký tự · Lá thư mở từ hộp quà dưới gốc cây.</small>
+        <input id="letter-signature-input" data-letter-signature-input maxlength="120" aria-label="Ký tên" placeholder="Ký tên">
+        <button type="button" data-letter-preview>Xem thử thư & pháo hoa</button>
+        <small class="field-help">Tối đa 1200 ký tự · Lá thư mở từ nút xem thử hoặc khi mở quà được chia sẻ.</small>
         <div class="theme-picker"><span class="field-label">Chủ đề cây thông</span><div class="theme-swatches">${themes.map(([id,label]) => `<button type="button" class="theme-swatch theme-${id}" data-theme="${id}" aria-label="${label}" title="${label}"></button>`).join('')}</div></div>
       </section>
       <section class="soundtrack" aria-label="Nhạc nền"><h3>Nhạc nền</h3><div class="track-row"><span data-track-name></span><button type="button" data-track-reset aria-label="Xóa nhạc đã thêm" hidden>×</button></div><div class="album-tools"><button type="button" data-track-pick>Chọn nhạc (≤ 5 MB)</button><input type="file" data-track-input accept="audio/mpeg,audio/mp4,audio/ogg,audio/webm,.mp3,.m4a,.ogg,.webm" hidden></div><audio loop preload="none"></audio></section>
       <p class="album-count" role="status"></p><div data-memories></div>
     </section>
     <dialog class="photo-zoom" aria-label="Ảnh phóng to" tabindex="-1"><img alt=""></dialog>
-    <section class="letter-modal" data-letter-modal role="dialog" aria-modal="true" aria-label="Lá thư Giáng sinh" hidden><article><button type="button" data-letter-close aria-label="Đóng thư">×</button><p class="eyebrow">Lá thư Giáng sinh</p><p data-letter-content></p></article></section>
+    <section class="letter-modal" data-letter-modal role="dialog" aria-modal="true" aria-label="Lá thư Giáng sinh" hidden><article><button type="button" data-letter-close aria-label="Đóng thư">×</button><p class="eyebrow" data-letter-title></p><p data-letter-recipient></p><p data-letter-content></p><p data-letter-signature></p></article></section>
   `;
   panel.append(root);
   const q = <T extends HTMLElement>(selector: string) => root.querySelector<T>(selector)!;
@@ -71,10 +79,13 @@ export function mountGiftUI(panel: HTMLElement, actions: GiftActions) {
   const letterModal = q<HTMLElement>('[data-letter-modal]');
   const progress = q<HTMLProgressElement>('progress');
   const status = q<HTMLElement>('.gift-status');
+  const celebrationMessage = q<HTMLElement>('[data-celebration-message]');
   const hint = q<HTMLElement>('.scene-hint span');
   const clearDemos = q<HTMLButtonElement>('[data-clear-demos]');
   const picker = q<HTMLInputElement>('input[accept="image/*"]');
   const letterInput = q<HTMLTextAreaElement>('[data-letter-input]');
+  const letterTitleInput = q<HTMLInputElement>('[data-letter-title-input]');
+  const letterSignatureInput = q<HTMLInputElement>('[data-letter-signature-input]');
   let opener: HTMLElement = edit;
   let toastTimerValue = toastTimer;
   function showStatus(message: string) {
@@ -89,6 +100,8 @@ export function mountGiftUI(panel: HTMLElement, actions: GiftActions) {
     const entries = actions.entries; list.replaceChildren(); clearDemos.disabled = !entries.some(memory => memory.isDefault);
     q('.album-count').textContent = entries.length ? `${entries.length} / ${SHARE_CONFIG.maxPhotos} ảnh` : 'Album trống · Thêm ảnh để bắt đầu.';
     letterInput.value = actions.letter;
+    letterTitleInput.value = actions.letterTitle;
+    letterSignatureInput.value = actions.signature;
     root.querySelectorAll<HTMLButtonElement>('[data-theme]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.theme === actions.theme)));
     entries.forEach((memory,index) => {
       const row = document.createElement('div'); row.className = 'album-row';
@@ -113,18 +126,39 @@ export function mountGiftUI(panel: HTMLElement, actions: GiftActions) {
   q<HTMLButtonElement>('[data-gallery-header-close]').onclick=()=>{setEditor(false);edit.focus();};
   upload.onclick=()=>picker.click();
   letterInput.oninput=()=>actions.setLetter(letterInput.value);
+  letterTitleInput.oninput=()=>actions.setLetterTitle(letterTitleInput.value);
+  letterSignatureInput.oninput=()=>actions.setSignature(letterSignatureInput.value);
   root.querySelectorAll<HTMLButtonElement>('[data-theme]').forEach(button=>button.onclick=()=>actions.setTheme(button.dataset.theme as Theme));
   saveCard.onclick=()=>actions.saveCard();
+  const letterTitle=q<HTMLElement>('[data-letter-title]');
+  const letterRecipient=q<HTMLElement>('[data-letter-recipient]');
   const letterContent=q<HTMLElement>('[data-letter-content]');
-  function openLetter(){letterContent.textContent=actions.letter;letterModal.hidden=false;}
+  const letterSignature=q<HTMLElement>('[data-letter-signature]');
+  function openLetter(){
+    letterTitle.textContent=actions.letterTitle;
+    letterRecipient.textContent=`Gửi ${actions.recipient}`;
+    letterContent.textContent=actions.letter;
+    letterSignature.textContent=actions.signature;
+    letterModal.hidden=false;
+  }
   actions.openLetter = openLetter;
-  const closeLetter=()=>{letterModal.hidden=true;};
+  const closeLetter=()=>{
+    letterModal.hidden=true;
+    soundtrack.play().catch(()=>undefined);
+    actions.celebrate();
+    celebrationMessage.hidden=false;
+    celebrationMessage.classList.remove('is-celebrating');
+    void celebrationMessage.offsetWidth;
+    celebrationMessage.classList.add('is-celebrating');
+    window.setTimeout(()=>{celebrationMessage.hidden=true;}, 3300);
+  };
   q<HTMLButtonElement>('[data-letter-close]').onclick=closeLetter;
   letterModal.onclick=e=>{if(e.target===letterModal)closeLetter();};
+  q<HTMLButtonElement>('[data-letter-preview]').onclick=openLetter;
   const shareButton=q<HTMLButtonElement>('[data-share]'); const icon=document.querySelector<HTMLButtonElement>('[data-share-icon]')!; const result=q<HTMLElement>('.share-result'); const output=q<HTMLElement>('[data-share-output]'); const link=q<HTMLInputElement>('[aria-label="Link đã tạo"]'); const note=q<HTMLElement>('[data-share-status]');
   async function copy(){try{await navigator.clipboard.writeText(link.value);note.textContent='Đã sao chép link.';}catch{note.textContent='Link đã sẵn sàng. Chạm Sao chép hoặc chọn link để sao chép.';link.select();}}
   q<HTMLButtonElement>('[data-copy]').onclick=copy;
-  async function share(){if(shareButton.disabled)return;setEditor(true);gallery.scrollTop=0;shareButton.disabled=icon.disabled=true;result.hidden=false;output.hidden=true;const entries=actions.entries.filter(m=>!m.isDefault);const ids:string[]=[];const pending=entries.filter(m=>!m.cloudinaryId).length;const track=soundtrack.current();let sent=0;try{for(const entry of entries){let id=entry.cloudinaryId;if(!id){note.textContent=`Đang tải ảnh lên… (${++sent}/${pending})`;id=await uploadPhoto(entry,controller.signal);actions.update(actions.entries.map(m=>m.id===entry.id?{...m,cloudinaryId:id}:m));}ids.push(id);}if(track.file&&!track.id){note.textContent='Đang tải nhạc lên…';track.id=await uploadAudio(track.file,controller.signal);}note.textContent='Đang tạo link…';link.value=await giftLink(actions.recipient,currentMode,ids,controller.signal,track.id,actions.greeting,actions.letter,actions.theme);output.hidden=false;await copy();}catch{note.textContent='Chưa thể chia sẻ. Kiểm tra kết nối rồi thử lại; ảnh vẫn ở trong album.';}finally{shareButton.disabled=icon.disabled=false;}}
+  async function share(){if(shareButton.disabled)return;setEditor(true);gallery.scrollTop=0;shareButton.disabled=icon.disabled=true;result.hidden=false;output.hidden=true;const entries=actions.entries.filter(m=>!m.isDefault);const ids:string[]=[];const pending=entries.filter(m=>!m.cloudinaryId).length;const track=soundtrack.current();let sent=0;try{for(const entry of entries){let id=entry.cloudinaryId;if(!id){note.textContent=`Đang tải ảnh lên… (${++sent}/${pending})`;id=await uploadPhoto(entry,controller.signal);actions.update(actions.entries.map(m=>m.id===entry.id?{...m,cloudinaryId:id}:m));}ids.push(id);}if(track.file&&!track.id){note.textContent='Đang tải nhạc lên…';track.id=await uploadAudio(track.file,controller.signal);}note.textContent='Đang tạo link…';link.value=await giftLink(actions.recipient,currentMode,ids,controller.signal,track.id,actions.greeting,actions.letter,actions.theme,actions.letterTitle,actions.signature);output.hidden=false;await copy();}catch{note.textContent='Chưa thể chia sẻ. Kiểm tra kết nối rồi thử lại; ảnh vẫn ở trong album.';}finally{shareButton.disabled=icon.disabled=false;}}
   shareButton.onclick=share; icon.addEventListener('click',share,{signal:controller.signal});
   function closeZoom(){if(!zoomAnimation){dialog.close();return;}zoomAnimation.onfinish=()=>dialog.close();zoomAnimation.reverse();}
   dialog.onclick=closeZoom;dialog.oncancel=e=>{e.preventDefault();closeZoom();};const move=(offset:number)=>show(memoryIndex(active,offset,actions.entries.length));dialog.onclose=()=>{zoomAnimation?.cancel();zoomAnimation=undefined;actions.pause(false);opener.focus();};dialog.onkeydown=e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();move(e.key==='ArrowLeft'?-1:1);}};

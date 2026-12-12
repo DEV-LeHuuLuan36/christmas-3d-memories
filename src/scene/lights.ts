@@ -1,6 +1,6 @@
 import * as T from 'three';
 import {snowfall} from './snow';
-import type {Theme} from '../config';
+import {THEME_COLORS, type Theme} from '../config';
 
 // One draw call per particle layer. Animation lives on the GPU, not in per-frame buffers.
 export function winterLights() {
@@ -172,25 +172,6 @@ export function winterLights() {
   star.position.y = 2.54;
   root.add(star);
 
-  const giftBox = new T.Group();
-  const giftBody = new T.Mesh(
-    new T.BoxGeometry(.56, .42, .56),
-    new T.MeshBasicMaterial({color:'#b98367', transparent:true, opacity:.96}),
-  );
-  const giftRibbon = new T.Mesh(
-    new T.BoxGeometry(.1, .46, .62),
-    new T.MeshBasicMaterial({color:'#f3d59b', transparent:true, opacity:.95}),
-  );
-  giftBox.add(giftBody, giftRibbon);
-  giftBox.position.set(0, -2.35, .15);
-  root.add(giftBox);
-  const giftHitbox = new T.Mesh(
-    new T.BoxGeometry(.9, .8, .9),
-    new T.MeshBasicMaterial({transparent:true, opacity:0, depthWrite:false}),
-  );
-  giftHitbox.position.copy(giftBox.position);
-  root.add(giftHitbox);
-
   const wing = new T.Shape();
   wing.moveTo(0, 0);
   wing.bezierCurveTo(.08, .08, .27, .22, .25, .09);
@@ -253,17 +234,47 @@ export function winterLights() {
     dustGeometry.attributes.position.needsUpdate = true;
   };
 
-  const themeTint = (theme: Theme) => {
-    if (theme === 'rose') return '#fff0e8';
-    if (theme === 'arctic') return '#dff3ff';
-    if (theme === 'evergreen') return '#dff3dc';
-    return '#ffffff';
-  };
-  const themeAccent = (theme: Theme) => {
-    if (theme === 'rose') return '#e4a9a9';
-    if (theme === 'arctic') return '#ccecff';
-    if (theme === 'evergreen') return '#b9d7b0';
-    return '#fff1d0';
+  const fireworkCount = 240;
+  const fireworkPositions = new Float32Array(fireworkCount * 3);
+  const fireworkOrigins = new Float32Array(fireworkCount * 3);
+  const fireworkVelocity = Array.from({length: fireworkCount}, () => new T.Vector3());
+  const fireworkLife = new Float32Array(fireworkCount);
+  const fireworkGeometry = new T.BufferGeometry();
+  fireworkGeometry.setAttribute('position', new T.BufferAttribute(fireworkPositions, 3));
+  const fireworkColors = new Float32Array(fireworkCount * 3);
+  fireworkGeometry.setAttribute('color', new T.BufferAttribute(fireworkColors, 3));
+  const fireworkMaterial = new T.PointsMaterial({
+    size: .13, vertexColors: true, transparent: true, opacity: 0,
+    depthWrite: false, blending: T.AdditiveBlending, toneMapped: false,
+  });
+  const fireworks = new T.Points(fireworkGeometry, fireworkMaterial);
+  fireworks.frustumCulled = false;
+  root.add(fireworks);
+  let celebrationStart = -Infinity;
+  let celebrationRunning = false;
+  let activeThemeColor = THEME_COLORS.champagne;
+  const startCelebration = (time: number) => {
+    celebrationStart = time;
+    celebrationRunning = true;
+    const left = new T.Color('#f3d59b');
+    const right = new T.Color('#fff1d0');
+    for (let i = 0; i < fireworkCount; i++) {
+      const side = i % 2 === 0 ? -1 : 1;
+      const origin = new T.Vector3(side * (3.0 + rand() * .45), .15 + rand() * 1.65, -.2 + rand() * .5);
+      fireworkOrigins[i * 3] = origin.x;
+      fireworkOrigins[i * 3 + 1] = origin.y;
+      fireworkOrigins[i * 3 + 2] = origin.z;
+      fireworkPositions[i * 3] = origin.x;
+      fireworkPositions[i * 3 + 1] = origin.y;
+      fireworkPositions[i * 3 + 2] = origin.z;
+      const angle = rand() * Math.PI * 2;
+      const speed = .55 + rand() * 1.25;
+      fireworkVelocity[i].set(Math.cos(angle) * speed, Math.sin(angle) * speed, (rand() - .5) * .45);
+      fireworkLife[i] = .9 + rand() * 1.55;
+      (i % 2 ? right : left).toArray(fireworkColors, i * 3);
+    }
+    fireworkGeometry.attributes.position.needsUpdate = true;
+    fireworkGeometry.attributes.color.needsUpdate = true;
   };
 
   return {
@@ -271,9 +282,10 @@ export function winterLights() {
     tree,
     hitbox,
     star,
-    giftHitbox,
-    giftBox,
     emitDust,
+    startCelebration,
+    fireworksActive: () => celebrationRunning,
+    treeColor: () => activeThemeColor,
     snowState: snow.state,
     disposeSnowTextures: snow.disposeTextures,
     butterflyPositions: (camera: T.Camera) => butterflies.map(({body, material, angularSpeed, bobFreq, wingFlapFreq}) => {
@@ -310,13 +322,46 @@ export function winterLights() {
       }
       dustGeometry.attributes.position.needsUpdate = true;
       dustMaterial.opacity = .8;
+      if (celebrationRunning) {
+        const age = t - celebrationStart;
+        if (age > 3.2) {
+          celebrationRunning = false;
+          fireworkMaterial.opacity = 0;
+        } else {
+          let visible = false;
+          for (let i = 0; i < fireworkCount; i++) {
+            const life = fireworkLife[i];
+            const particleAge = age - (i % 2) * .04;
+            if (particleAge < 0 || particleAge > life) {
+              fireworkPositions[i * 3 + 1] = -100;
+              continue;
+            }
+            visible = true;
+            const velocity = fireworkVelocity[i];
+            fireworkPositions[i * 3] = fireworkOrigins[i * 3] + velocity.x * particleAge;
+            fireworkPositions[i * 3 + 1] = fireworkOrigins[i * 3 + 1] + velocity.y * particleAge - particleAge * particleAge * .36;
+            fireworkPositions[i * 3 + 2] = fireworkOrigins[i * 3 + 2] + velocity.z * particleAge;
+          }
+          fireworkMaterial.opacity = visible ? .92 : 0;
+          fireworkGeometry.attributes.position.needsUpdate = true;
+        }
+      }
     },
     setTheme(theme: Theme) {
-      uniforms.uThemeTint.value.set(themeTint(theme));
-      const accent = themeAccent(theme);
-      (star.material as T.MeshBasicMaterial).color.set(accent);
-      (giftBody.material as T.MeshBasicMaterial).color.set(theme === 'evergreen' ? '#5d8a67' : theme === 'arctic' ? '#7aa8c2' : theme === 'rose' ? '#ad6f76' : '#b98367');
-      (giftRibbon.material as T.MeshBasicMaterial).color.set(accent);
+      activeThemeColor = THEME_COLORS[theme];
+      const primary = new T.Color(activeThemeColor);
+      const treeColors = tree.geometry.getAttribute('color') as T.BufferAttribute;
+      for (let i = 0; i < treeColors.count; i++) {
+        treeColors.setXYZ(i, primary.r, primary.g, primary.b);
+      }
+      treeColors.needsUpdate = true;
+      const guideColors = guide.points.geometry.getAttribute('color') as T.BufferAttribute;
+      for (let i = 0; i < guideColors.count; i++) {
+        guideColors.setXYZ(i, primary.r, primary.g, primary.b);
+      }
+      guideColors.needsUpdate = true;
+      uniforms.uThemeTint.value.set('#ffffff');
+      (star.material as T.MeshBasicMaterial).color.set(activeThemeColor);
     },
   };
 }

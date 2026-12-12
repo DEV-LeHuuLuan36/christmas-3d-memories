@@ -19,7 +19,9 @@ export interface GiftConfig {
   title: string;
   recipient: string;
   greeting: string;
+  letterTitle: string;
   letter: string;
+  signature: string;
   audioUrl: string;
   theme: Theme;
 }
@@ -39,8 +41,17 @@ export const giftConfig: GiftConfig = {
   title: 'Giáng sinh vui vẻ',
   recipient: 'người mình thương',
   greeting: 'Chúc bạn một mùa Giáng sinh thật ấm áp.',
+  letterTitle: 'Lá thư Giáng sinh',
   letter: 'Mong những ngày cuối năm của bạn thật dịu dàng, có ánh đèn ấm và những điều nhỏ bé đáng nhớ.',
+  signature: 'Thương mến,',
   theme: 'champagne',
+};
+
+export const THEME_COLORS: Record<Theme, string> = {
+  champagne: '#f3d59b',
+  rose: '#f2a7b8',
+  arctic: '#8fd3ff',
+  evergreen: '#43a378',
 };
 
 const demoMemories = [

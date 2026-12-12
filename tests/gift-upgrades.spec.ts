@@ -70,3 +70,39 @@ test('save card downloads a PNG action without changing the scene state', async 
   await expect((await download).suggestedFilename()).toBe('giang-sinh-vui-ve.png');
   await expect.poll(() => page.evaluate(() => window.__CHRISTMAS_DEBUG__!.treeId)).toBe(before);
 });
+
+test('letter preview has no gift box, exposes the full letter, and celebrates on close', async ({page}) => {
+  await page.goto('./');
+  await page.getByRole('button', {name: 'Chỉnh sửa', exact: true}).click();
+  await expect(page.locator('.gallery-heading [data-save-card]')).toBeVisible();
+  await expect(page.locator('text=Lá thư mở từ hộp quà dưới gốc cây')).toHaveCount(0);
+  await page.getByRole('button', {name: 'Xem thử thư & pháo hoa', exact: true}).click();
+
+  const modal = page.locator('[data-letter-modal]');
+  await expect(modal).toBeVisible();
+  await expect(modal).toContainText('Lá thư Giáng sinh');
+  await expect(modal).toContainText('Gửi người mình thương');
+  await expect(modal).toContainText('Thương mến,');
+  expect(await page.evaluate(() => window.__CHRISTMAS_DEBUG__!.giftMeshCount)).toBe(0);
+
+  await modal.getByRole('button', {name: 'Đóng thư'}).click();
+  await expect(page.locator('[data-celebration-message]')).toBeVisible();
+  await expect.poll(() => page.evaluate(() => window.__CHRISTMAS_DEBUG__!.fireworksActive)).toBe(true);
+});
+
+test('theme swatches visibly recolor the whole tree', async ({page}) => {
+  await page.goto('./');
+  await page.getByRole('button', {name: 'Chỉnh sửa', exact: true}).click();
+  const expected = [
+    ['champagne', 'rgb(243, 213, 155)', '#f3d59b'],
+    ['rose', 'rgb(242, 167, 184)', '#f2a7b8'],
+    ['arctic', 'rgb(143, 211, 255)', '#8fd3ff'],
+    ['evergreen', 'rgb(67, 163, 120)', '#43a378'],
+  ] as const;
+  for (const [theme, color, hex] of expected) {
+    const swatch = page.locator(`.theme-swatches button[data-theme="${theme}"]`);
+    await expect(swatch).toHaveCSS('background-color', color);
+    await swatch.click();
+    await expect.poll(() => page.evaluate(() => window.__CHRISTMAS_DEBUG__!.treeColor)).toBe(hex);
+  }
+});

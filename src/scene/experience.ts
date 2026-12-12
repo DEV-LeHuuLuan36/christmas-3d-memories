@@ -17,6 +17,9 @@ type DebugState = {
   butterflies: ReturnType<ReturnType<typeof winterLights>['butterflyPositions']>;
   snow: ReturnType<ReturnType<typeof winterLights>['snowState']>;
   fallingPhotos: ReturnType<ReturnType<typeof photoDisplay>['getDebugPhotos']>;
+  fireworksActive: boolean;
+  giftMeshCount: number;
+  treeColor: string;
 };
 
 declare global {
@@ -33,7 +36,8 @@ export interface SceneExperience {
   pauseRain(paused: boolean): void;
   setTheme(theme: Theme): void;
   magicStar(): void;
-  saveCard(data: {title: string; recipient: string; greeting: string}): void;
+  celebrate(): void;
+  saveCard(data: {title: string; recipient: string; greeting: string; letterTitle: string; signature: string}): void;
   dispose(): void;
 }
 
@@ -45,7 +49,6 @@ export function mountExperience(
   onProgress: (value: number) => void,
   onCycle: (cycle: number) => void,
   initialMode: PhotoEffectMode,
-  onOpenLetter?: () => void,
   onMagicStar?: () => void,
 ): SceneExperience | undefined {
   let renderer: T.WebGLRenderer;
@@ -125,6 +128,9 @@ export function mountExperience(
       get butterflies() { return lights.butterflyPositions(camera); },
       get snow() { return lights.snowState(); },
       get fallingPhotos() { return sheet.getDebugPhotos(canvas.getBoundingClientRect()); },
+      get fireworksActive() { return lights.fireworksActive(); },
+      giftMeshCount: 0,
+      get treeColor() { return lights.treeColor(); },
     };
   };
 
@@ -168,18 +174,14 @@ export function mountExperience(
     aim(event);
     const photoHit = isPhotosVisible ? sheet.pick(ray) : undefined;
     const treeHit = ray.intersectObject(lights.hitbox, false)[0];
-    const giftHit = ray.intersectObject(lights.giftHitbox, false)[0];
     const starHit = ray.intersectObject(lights.star, false)[0];
     const nearest = [photoHit ? {kind: 'photo' as const, distance: photoHit.distance, index: photoHit.index} : undefined,
       treeHit ? {kind: 'tree' as const, distance: treeHit.distance} : undefined,
-      giftHit ? {kind: 'gift' as const, distance: giftHit.distance} : undefined,
       starHit ? {kind: 'star' as const, distance: starHit.distance} : undefined]
       .filter((item): item is NonNullable<typeof item> => Boolean(item))
       .sort((a, b) => a.distance - b.distance)[0];
     if (nearest?.kind === 'photo' && nearest.index !== undefined) {
       onPick(nearest.index);
-    } else if (nearest?.kind === 'gift') {
-      onOpenLetter?.();
     } else if (nearest?.kind === 'star') {
       onMagicStar?.();
     } else if (nearest?.kind === 'tree') {
@@ -291,6 +293,11 @@ export function mountExperience(
     setTheme(theme) {
       currentTheme = theme;
       lights.setTheme(theme);
+      key.color.set(theme === 'rose' ? '#f2a7b8' : theme === 'arctic' ? '#8fd3ff' : theme === 'evergreen' ? '#43a378' : '#f3d59b');
+      updateDebug();
+    },
+    celebrate() {
+      lights.startCelebration(performance.now() / 1000);
       updateDebug();
     },
     magicStar() {
@@ -321,6 +328,11 @@ export function mountExperience(
       context.fillStyle = 'rgba(245,241,234,.86)';
       context.font = '400 25px Georgia, serif';
       context.fillText(data.greeting, card.width / 2, 870, 1320);
+      context.fillStyle = '#f3d59b';
+      context.font = '400 25px "Segoe UI", sans-serif';
+      context.fillText(data.letterTitle, card.width / 2, 915);
+      context.fillStyle = 'rgba(245,241,234,.86)';
+      context.fillText(data.signature, card.width / 2, 955);
       card.toBlob((blob) => {
         if (!blob) return;
         const url = URL.createObjectURL(blob);
