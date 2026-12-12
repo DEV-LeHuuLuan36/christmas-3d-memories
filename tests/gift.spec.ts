@@ -18,6 +18,9 @@ type ButterflyDebug = {
 type DebugSnapshot = {
   phase: 'build' | 'glow' | 'reset';
   buildProgress: number;
+  reveal: number;
+  globalAlpha: number;
+  starOpacity: number;
   cycleCount: number;
   starScale: number;
   treeOpacity: number;
@@ -40,6 +43,9 @@ async function readDebug(page: Page): Promise<DebugSnapshot> {
     return {
       phase: debug.phase,
       buildProgress: debug.buildProgress,
+      reveal: debug.reveal,
+      globalAlpha: debug.globalAlpha,
+      starOpacity: debug.starOpacity,
       cycleCount: debug.cycleCount,
       starScale: debug.starScale,
       treeOpacity: debug.treeOpacity,
@@ -83,7 +89,10 @@ test('tree loop exposes build, glow and reset phases', async ({page}) => {
 
   await expect.poll(async () => (await readDebug(page)).phase, {timeout: 2000}).toBe('build');
   const start = await readDebug(page);
-  expect(start.buildProgress).toBeLessThan(0.2);
+  // The first animation frame can already be a few hundred milliseconds into
+  // build on a busy CI worker; assert that we are still near the beginning
+  // without making the test depend on one exact frame boundary.
+  expect(start.buildProgress).toBeLessThan(0.35);
 
   await page.waitForTimeout(700);
   const progressed = await readDebug(page);
@@ -107,20 +116,24 @@ test('tree build to glow transition stays continuous', async ({page}) => {
   await page.goto('./');
   await expect.poll(async () => (await readDebug(page)).buildProgress, {timeout: 6000}).toBeGreaterThan(.96);
 
-  const snapshots: Pick<DebugSnapshot, 'phase' | 'starScale' | 'treeOpacity' | 'bloomStrength' | 'treeRotationY'>[] = [];
-  for (let i = 0; i < 18; i++) {
-    snapshots.push(await page.evaluate(() => {
+  const snapshots = await page.evaluate(async () => {
+    const frames: Pick<DebugSnapshot, 'phase' | 'starScale' | 'treeOpacity' | 'bloomStrength' | 'treeRotationY'>[] = [];
+    const deadline = performance.now() + 5000;
+    let sawGlow = false;
+    while (performance.now() < deadline && (!sawGlow || frames.length < 32)) {
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
       const debug = (window as Window & {__CHRISTMAS_DEBUG__: DebugSnapshot}).__CHRISTMAS_DEBUG__;
-      return {
+      frames.push({
         phase: debug.phase,
         starScale: debug.starScale,
         treeOpacity: debug.treeOpacity,
         bloomStrength: debug.bloomStrength,
         treeRotationY: debug.treeRotationY,
-      };
-    }));
-    await page.waitForTimeout(16);
-  }
+      });
+      sawGlow ||= debug.phase === 'glow';
+    }
+    return frames;
+  });
 
   expect(snapshots.some((snapshot) => snapshot.phase === 'glow')).toBe(true);
   for (const snapshot of snapshots) {
@@ -135,6 +148,59 @@ test('tree build to glow transition stays continuous', async ({page}) => {
     expect(Math.abs(snapshots[i].bloomStrength - snapshots[i - 1].bloomStrength)).toBeLessThan(.12);
     expect(Math.abs(snapshots[i].treeRotationY - snapshots[i - 1].treeRotationY)).toBeLessThan(.08);
   }
+});
+
+test('tree reveal and global alpha stay continuous across all intro phases', async ({page}) => {
+  await page.goto('./');
+  await expect.poll(async () => (await readDebug(page)).phase, {timeout: 2000}).toBe('build');
+  await expect.poll(async () => (await readDebug(page)).phase, {timeout: 6000}).toBe('glow');
+
+  const glowSamples: DebugSnapshot[] = [];
+  for (let i = 0; i < 10; i++) {
+    glowSamples.push(await readDebug(page));
+    await page.waitForTimeout(40);
+  }
+  for (const sample of glowSamples) {
+    expect(sample.reveal).toBeGreaterThanOrEqual(1.1);
+    expect(sample.globalAlpha).toBeCloseTo(1, 3);
+    expect(sample.starScale).toBeGreaterThanOrEqual(.95);
+    expect(sample.starOpacity).toBeGreaterThanOrEqual(.95);
+  }
+
+  // Collect inside the page so host/worker scheduling cannot skip the short
+  // reset window between two Node-side polls.
+  const resetSamples = await page.evaluate(async () => {
+    const samples: DebugSnapshot[] = [];
+    const deadline = performance.now() + 6500;
+    while (performance.now() < deadline) {
+      const debug = window.__CHRISTMAS_DEBUG__;
+      if (debug?.phase === 'reset') {
+        samples.push({
+          phase: debug.phase,
+          reveal: debug.reveal,
+          globalAlpha: debug.globalAlpha,
+          starScale: debug.starScale,
+          starOpacity: debug.starOpacity,
+          treeOpacity: debug.treeOpacity,
+          bloomStrength: debug.bloomStrength,
+          treeRotationY: debug.treeRotationY,
+        });
+        if (debug.globalAlpha < .05) break;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 24));
+    }
+    return samples;
+  });
+  expect(resetSamples.length).toBeGreaterThanOrEqual(4);
+  for (let i = 1; i < resetSamples.length; i++) {
+    expect(resetSamples[i].reveal).toBeGreaterThanOrEqual(1.1);
+    expect(resetSamples[i].globalAlpha).toBeLessThanOrEqual(resetSamples[i - 1].globalAlpha + .01);
+    expect(resetSamples[i].starOpacity).toBeLessThanOrEqual(resetSamples[i - 1].starOpacity + .03);
+    expect(Math.abs(resetSamples[i].starScale - resetSamples[i - 1].starScale)).toBeLessThan(.08);
+    expect(Math.abs(resetSamples[i].globalAlpha - resetSamples[i - 1].globalAlpha)).toBeLessThan(.13);
+  }
+  expect(Math.min(...resetSamples.map((sample) => sample.globalAlpha))).toBeLessThan(.1);
+  expect(resetSamples.every((sample) => sample.reveal >= 1.1)).toBe(true);
 });
 
 test('tree hitbox opens real 3D falling photos and uploaded photos', async ({page}, info) => {

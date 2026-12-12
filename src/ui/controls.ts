@@ -30,6 +30,7 @@ interface GiftActions {
 const themes: Array<[Theme,string]> = [
   ['champagne', 'Vàng Champagne'], ['rose', 'Hồng Rose Gold'],
   ['arctic', 'Băng Xanh Bắc Cực'], ['evergreen', 'Thông Xanh Cổ Điển'],
+  ['aurora', 'Đa Sắc Hài Hòa'],
 ];
 
 export function mountGiftUI(panel: HTMLElement, actions: GiftActions) {
@@ -59,7 +60,7 @@ export function mountGiftUI(panel: HTMLElement, actions: GiftActions) {
         <input id="letter-signature-input" data-letter-signature-input maxlength="120" aria-label="Ký tên" placeholder="Ký tên">
         <button type="button" data-letter-preview>Xem thử thư & pháo hoa</button>
         <small class="field-help">Tối đa 1200 ký tự · Lá thư mở từ nút xem thử hoặc khi mở quà được chia sẻ.</small>
-        <div class="theme-picker"><span class="field-label">Chủ đề cây thông</span><div class="theme-swatches">${themes.map(([id,label]) => `<button type="button" class="theme-swatch theme-${id}" data-theme="${id}" aria-label="${label}" title="${label}"></button>`).join('')}</div></div>
+        <div class="theme-picker"><span class="field-label">Chủ đề cây thông</span><div class="theme-swatches">${themes.map(([id,label]) => `<button type="button" class="theme-swatch theme-${id}" data-theme="${id}" aria-label="${label}" title="${label}"></button>`).join('')}<label class="theme-swatch theme-custom" data-theme="custom" aria-label="Chọn màu tùy chỉnh" title="Chọn màu tùy chỉnh"><span aria-hidden="true">+</span><input type="color" data-custom-color value="#f3d59b" aria-label="Màu tùy chỉnh"></label></div></div>
       </section>
       <section class="soundtrack" aria-label="Nhạc nền"><h3>Nhạc nền</h3><div class="track-row"><span data-track-name></span><button type="button" data-track-reset aria-label="Xóa nhạc đã thêm" hidden>×</button></div><div class="album-tools"><button type="button" data-track-pick>Chọn nhạc (≤ 5 MB)</button><input type="file" data-track-input accept="audio/mpeg,audio/mp4,audio/ogg,audio/webm,.mp3,.m4a,.ogg,.webm" hidden></div><audio loop preload="none"></audio></section>
       <p class="album-count" role="status"></p><div data-memories></div>
@@ -145,16 +146,24 @@ export function mountGiftUI(panel: HTMLElement, actions: GiftActions) {
   letterTitleInput.oninput=()=>actions.setLetterTitle(letterTitleInput.value);
   letterSignatureInput.oninput=()=>actions.setSignature(letterSignatureInput.value);
   function syncThemeButtons() {
-    root.querySelectorAll<HTMLButtonElement>('[data-theme]').forEach(button => {
-      const activeTheme = button.dataset.theme === actions.theme;
+    root.querySelectorAll<HTMLElement>('[data-theme]').forEach(button => {
+      const activeTheme = button.dataset.theme === actions.theme ||
+        (button.dataset.theme === 'custom' && actions.theme.startsWith('custom:'));
       button.setAttribute('aria-pressed', String(activeTheme));
       button.classList.toggle('is-active', activeTheme);
     });
+    const custom = actions.theme.match(/^custom:(#[0-9a-fA-F]{6})$/)?.[1];
+    if (custom) q<HTMLInputElement>('[data-custom-color]').value = custom;
   }
-  root.querySelectorAll<HTMLButtonElement>('[data-theme]').forEach(button=>button.onclick=()=>{
+  root.querySelectorAll<HTMLButtonElement>('button[data-theme]').forEach(button=>button.onclick=()=>{
     actions.setTheme(button.dataset.theme as Theme);
     syncThemeButtons();
   });
+  q<HTMLInputElement>('[data-custom-color]').oninput = event => {
+    const value = (event.currentTarget as HTMLInputElement).value;
+    actions.setTheme(`custom:${value}` as Theme);
+    syncThemeButtons();
+  };
   saveCard.onclick=()=>actions.saveCard();
   const letterTitle=q<HTMLElement>('[data-letter-title]');
   const letterRecipient=q<HTMLElement>('[data-letter-recipient]');
@@ -170,6 +179,7 @@ export function mountGiftUI(panel: HTMLElement, actions: GiftActions) {
     letterContent.textContent=actions.letter.normalize('NFC');
     letterSignature.textContent=actions.signature.normalize('NFC');
     envelope.dataset.state='closed';
+    letterSheet.dataset.state='closed';
     letterSheet.hidden=true;
     letterModal.hidden=false;
     envelope.focus();
@@ -177,7 +187,11 @@ export function mountGiftUI(panel: HTMLElement, actions: GiftActions) {
   function openEnvelope() {
     if (envelope.dataset.state === 'opened') return;
     envelope.dataset.state='opened';
-    letterRevealTimer=window.setTimeout(()=>{letterSheet.hidden=false; q<HTMLButtonElement>('[data-letter-close]').focus();}, 550);
+    letterRevealTimer=window.setTimeout(()=>{
+      letterSheet.hidden=false;
+      letterSheet.dataset.state='expanded';
+      q<HTMLButtonElement>('[data-letter-close]').focus();
+    }, 350);
   }
   envelope.onclick=openEnvelope;
   envelope.onkeydown=event=>{
@@ -191,6 +205,7 @@ export function mountGiftUI(panel: HTMLElement, actions: GiftActions) {
     window.clearTimeout(letterRevealTimer);
     letterModal.hidden=true;
     letterSheet.hidden=true;
+    letterSheet.dataset.state='closed';
     soundtrack.play().catch(()=>undefined);
     actions.celebrate();
     celebrationMessage.hidden=false;

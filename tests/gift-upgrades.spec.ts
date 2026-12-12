@@ -71,7 +71,7 @@ test('save card downloads a PNG action without changing the scene state', async 
   await expect.poll(() => page.evaluate(() => window.__CHRISTMAS_DEBUG__!.treeId)).toBe(before);
 });
 
-test('letter preview opens an envelope before the full letter and celebrates on close', async ({page}) => {
+test('letter preview opens an envelope before the full letter and celebrates on close', async ({page}, info) => {
   await page.goto('./');
   await page.getByRole('button', {name: 'Chỉnh sửa', exact: true}).click();
   await expect(page.locator('.gallery-heading [data-save-card]')).toBeVisible();
@@ -89,6 +89,17 @@ test('letter preview opens an envelope before the full letter and celebrates on 
   await envelope.click();
   await expect(envelope).toHaveAttribute('data-state', 'opened');
   await expect(modal.locator('[data-letter-sheet]')).toBeVisible();
+  await expect.poll(() => envelope.evaluate((node) => {
+    const style = getComputedStyle(node);
+    return {opacity: style.opacity, pointerEvents: style.pointerEvents};
+  })).toEqual({opacity: '0', pointerEvents: 'none'});
+  await expect.poll(async () => await modal.locator('[data-letter-sheet]').evaluate((node) => ({
+    width: node.getBoundingClientRect().width,
+    state: node.getAttribute('data-state'),
+  }))).toMatchObject({state: 'expanded'});
+  const sheetWidth = await modal.locator('[data-letter-sheet]').evaluate((node) => node.getBoundingClientRect().width);
+  if (info.project.name === 'desktop') expect(sheetWidth).toBeGreaterThanOrEqual(500);
+  else expect(sheetWidth).toBeGreaterThan(0.8 * info.project.use.viewport.width);
   await expect(modal).toContainText('Lá thư Giáng sinh');
   await expect(modal).toContainText('Gửi người mình thương');
   await expect(modal).toContainText('Thương mến,');
@@ -117,4 +128,24 @@ test('theme swatches visibly recolor the whole tree and move active state', asyn
     await expect(page.locator('.theme-swatch.is-active')).toHaveCount(1);
     await expect(page.locator('.theme-swatch[aria-pressed="true"]')).toHaveCount(1);
   }
+});
+
+test('aurora theme gradients the canopy and custom color is shareable', async ({page}) => {
+  await page.goto('./');
+  await page.getByRole('button', {name: 'Chỉnh sửa', exact: true}).click();
+
+  const aurora = page.locator('.theme-swatches button[data-theme="aurora"]');
+  await expect(aurora).toHaveCSS('background-image', /gradient/i);
+  await aurora.click();
+  await expect.poll(() => page.evaluate(() => window.__CHRISTMAS_DEBUG__!.theme)).toBe('aurora');
+  await expect(page.locator('.theme-swatch.is-active')).toHaveCount(1);
+  await expect(page.locator('.theme-swatch[aria-pressed="true"]')).toHaveCount(1);
+  const auroraSamples = await page.evaluate(() => window.__CHRISTMAS_DEBUG__!.treeColorSamples);
+  expect(auroraSamples.root).not.toBe(auroraSamples.top);
+
+  const customInput = page.locator('input[data-custom-color]');
+  await customInput.fill('#ff66aa');
+  await expect.poll(() => page.evaluate(() => window.__CHRISTMAS_DEBUG__!.theme)).toBe('custom:#ff66aa');
+  await expect(customInput).toHaveValue('#ff66aa');
+  await expect(page.locator('.theme-swatch[data-theme="custom"]')).toHaveClass(/is-active/);
 });

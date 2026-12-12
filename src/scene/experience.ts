@@ -8,6 +8,9 @@ type IntroPhase = 'build' | 'glow' | 'reset';
 type DebugState = {
   phase: IntroPhase;
   buildProgress: number;
+  reveal: number;
+  globalAlpha: number;
+  starOpacity: number;
   cycleCount: number;
   starScale: number;
   treeOpacity: number;
@@ -24,6 +27,7 @@ type DebugState = {
   fireworksActive: boolean;
   giftMeshCount: number;
   treeColor: string;
+  treeColorSamples: {root:string; top:string};
 };
 
 declare global {
@@ -98,7 +102,7 @@ export function mountExperience(
   const pointer = new T.Vector2();
   const buildDuration = 4000;
   const glowDuration = 4000;
-  const resetDuration = 1000;
+  const resetDuration = 1200;
   const cycleDuration = buildDuration + glowDuration + resetDuration;
   let cycleStart = performance.now();
   let currentCycle = 0;
@@ -106,6 +110,8 @@ export function mountExperience(
   let memoryCount = initial.length;
   let currentPhase: IntroPhase = 'build';
   let currentProgress = 0;
+  let reveal = 0;
+  let globalAlpha = 1;
   let disposed = false;
   let down: {x: number; y: number} | undefined;
   const activePointers = new Set<number>();
@@ -115,6 +121,9 @@ export function mountExperience(
     window.__CHRISTMAS_DEBUG__ = {
       phase: currentPhase,
       buildProgress: currentProgress,
+      reveal: animation.reveal,
+      globalAlpha: animation.globalAlpha,
+      starOpacity: animation.starOpacity,
       cycleCount: currentCycle,
       starScale: animation.starScale,
       treeOpacity: animation.treeOpacity,
@@ -123,7 +132,7 @@ export function mountExperience(
       isPhotosVisible,
       treeId: lights.tree.uuid,
       treeVisible: lights.tree.visible && lights.root.parent === scene,
-      treeReveal: lights.tree.material.uniforms.uIntro.value,
+      treeReveal: currentProgress,
       photoCount: memoryCount,
       photoEffectMode,
       theme: currentTheme,
@@ -140,6 +149,7 @@ export function mountExperience(
       get fireworksActive() { return lights.fireworksActive(); },
       giftMeshCount: 0,
       get treeColor() { return lights.treeColor(); },
+      get treeColorSamples() { return lights.treeColorSamples(); },
     };
   };
 
@@ -238,7 +248,6 @@ export function mountExperience(
     if (disposed) return;
     const time = now / 1000;
     let glow = 0;
-    let intro = 1;
 
     while (now - cycleStart >= cycleDuration) {
       cycleStart += cycleDuration;
@@ -248,19 +257,22 @@ export function mountExperience(
     const elapsed = now - cycleStart;
     if (elapsed < buildDuration) {
       currentPhase = 'build';
-      currentProgress = T.MathUtils.clamp(elapsed / buildDuration, 0, 1);
-      intro = currentProgress;
+      reveal = T.MathUtils.clamp((elapsed / buildDuration) * 1.15, 0, 1.15);
+      globalAlpha = 1;
+      currentProgress = Math.min(reveal, 1);
     } else if (elapsed < buildDuration + glowDuration) {
       currentPhase = 'glow';
+      reveal = 1.15;
+      globalAlpha = 1;
       currentProgress = 1;
-      intro = 1;
-      const glowTime = (elapsed - buildDuration) / glowDuration;
-      glow = .5 - .5 * Math.cos(glowTime * Math.PI * 2);
+      const glowElapsed = (elapsed - buildDuration) / 1000;
+      glow = (1 - Math.cos(glowElapsed * 1.6)) * .5;
     } else {
       currentPhase = 'reset';
       const resetProgress = (elapsed - buildDuration - glowDuration) / resetDuration;
-      currentProgress = 1 - T.MathUtils.clamp(resetProgress, 0, 1);
-      intro = currentProgress;
+      reveal = 1.15;
+      globalAlpha = 1 - T.MathUtils.smoothstep(T.MathUtils.clamp(resetProgress, 0, 1), 0, 1);
+      currentProgress = globalAlpha;
     }
     onProgress(currentProgress);
 
@@ -268,7 +280,7 @@ export function mountExperience(
     last = now;
     controls.update();
     camera.updateMatrixWorld();
-    lights.update(time, intro, camera, glow, currentPhase !== 'glow', dt);
+    lights.update(time, reveal, globalAlpha, camera, glow, dt);
     sheet.update(dt, isPhotosVisible, photoEffectMode, rainPaused);
     updateDebug();
     renderer.render(scene, camera);
@@ -288,6 +300,8 @@ export function mountExperience(
       currentCycle = 0;
       currentPhase = 'build';
       currentProgress = 0;
+      reveal = 0;
+      globalAlpha = 1;
       onProgress(currentProgress);
       updateDebug();
     },
@@ -302,7 +316,7 @@ export function mountExperience(
     setTheme(theme) {
       currentTheme = theme;
       lights.setTheme(theme);
-      key.color.set(theme === 'rose' ? '#f2a7b8' : theme === 'arctic' ? '#8fd3ff' : theme === 'evergreen' ? '#43a378' : '#f3d59b');
+      key.color.set(theme === 'rose' ? '#f2a7b8' : theme === 'arctic' ? '#8fd3ff' : theme === 'evergreen' ? '#43a378' : theme === 'aurora' ? '#fff1d0' : theme.startsWith('custom:') ? theme.slice(7) : '#f3d59b');
       updateDebug();
     },
     celebrate() {

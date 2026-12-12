@@ -1,4 +1,4 @@
-import {giftConfig, memories, SHARE_CONFIG, type MemoryDefinition, type Theme} from '../config';
+import {giftConfig, isTheme, memories, SHARE_CONFIG, type MemoryDefinition, type Theme} from '../config';
 import type {PhotoEffectMode} from './sheet';
 
 const {cloudinaryCloudName: cloud, cloudinaryUploadPreset, maxPhotos} = SHARE_CONFIG;
@@ -60,7 +60,7 @@ function parseManifest(data: GiftManifest): GiftState {
     letterTitle: typeof data.h === 'string' && data.h.trim() ? data.h.slice(0, 120) : giftConfig.letterTitle,
     letter: typeof data.l === 'string' ? data.l.slice(0, SHARE_CONFIG.maxLetterLength) : giftConfig.letter,
     signature: typeof data.s === 'string' && data.s.trim() ? data.s.slice(0, 120) : giftConfig.signature,
-    theme: data.c === 'rose' || data.c === 'arctic' || data.c === 'evergreen' ? data.c : 'champagne',
+    theme: isTheme(data.c) ? data.c : 'champagne',
     shared: true,
   };
 }

@@ -13,7 +13,8 @@ export const SHARE_CONFIG = {
   maxSharesPerHour: 10,
 } as const;
 
-export type Theme = 'champagne' | 'rose' | 'arctic' | 'evergreen';
+export type BaseTheme = 'champagne' | 'rose' | 'arctic' | 'evergreen';
+export type Theme = BaseTheme | 'aurora' | `custom:#${string}`;
 
 export interface GiftConfig {
   title: string;
@@ -47,12 +48,18 @@ export const giftConfig: GiftConfig = {
   theme: 'champagne',
 };
 
-export const THEME_COLORS: Record<Theme, string> = {
+export const THEME_COLORS: Record<BaseTheme, string> = {
   champagne: '#f3d59b',
   rose: '#f2a7b8',
   arctic: '#8fd3ff',
   evergreen: '#43a378',
 };
+
+export function isTheme(value: unknown): value is Theme {
+  return value === 'champagne' || value === 'rose' || value === 'arctic' ||
+    value === 'evergreen' || value === 'aurora' ||
+    (typeof value === 'string' && /^custom:#[0-9a-fA-F]{6}$/.test(value));
+}
 
 const demoMemories = [
   ['Ánh đèn đầu đông', 'Góc phố sáng lên khi trời vừa tối.', '01/12'],
