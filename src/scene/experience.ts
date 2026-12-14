@@ -40,6 +40,7 @@ declare global {
 export interface SceneExperience {
   replay(): void;
   setPhotosVisible(active: boolean): void;
+  isBlankAt(clientX: number, clientY: number): boolean;
   togglePhotoMode(): void;
   setMemories(items: MemoryDefinition[]): void;
   pauseRain(paused: boolean): void;
@@ -164,13 +165,21 @@ export function mountExperience(
     onPhotosChange(active, photoEffectMode);
     updateDebug();
   }
-  const aim = (event: PointerEvent) => {
+  const aimAt = (clientX: number, clientY: number) => {
     const bounds = canvas.getBoundingClientRect();
     pointer.set(
-      ((event.clientX - bounds.left) / bounds.width) * 2 - 1,
-      -((event.clientY - bounds.top) / bounds.height) * 2 + 1,
+      ((clientX - bounds.left) / bounds.width) * 2 - 1,
+      -((clientY - bounds.top) / bounds.height) * 2 + 1,
     );
     ray.setFromCamera(pointer, camera);
+  };
+  const aim = (event: PointerEvent) => aimAt(event.clientX, event.clientY);
+  const isBlankAt = (clientX: number, clientY: number) => {
+    aimAt(clientX, clientY);
+    const photoHit = isPhotosVisible ? sheet.pick(ray) : undefined;
+    const treeHit = ray.intersectObject(lights.hitbox, false)[0];
+    const starHit = ray.intersectObject(lights.star, false)[0];
+    return !photoHit && !treeHit && !starHit;
   };
   const clearHover = () => sheet.hover();
   const onPointerMove = (event: PointerEvent) => {
@@ -385,6 +394,7 @@ export function mountExperience(
       }, 'image/png');
     },
     setPhotosVisible,
+    isBlankAt,
     dispose() {
       disposed = true;
       delete window.__CHRISTMAS_DEBUG__;

@@ -92,6 +92,45 @@ async function start() {
   scene?.setTheme(theme);
   if (gift.visible) scene?.setPhotosVisible(true);
 
+  const cinemaToggle = document.querySelector<HTMLButtonElement>('[data-cinema-toggle]')!;
+  let cinemaActive = false;
+  const setCinema = (active: boolean) => {
+    cinemaActive = active;
+    if (active) {
+      const gallery = document.querySelector<HTMLElement>('#gift-gallery');
+      if (gallery && !gallery.hidden) document.querySelector<HTMLButtonElement>('[data-gallery-header-close]')?.click();
+      document.documentElement.dataset.cinema = 'true';
+    } else {
+      delete document.documentElement.dataset.cinema;
+    }
+    cinemaToggle.setAttribute('aria-label', active ? 'Hiện giao diện' : 'Ẩn giao diện');
+    cinemaToggle.setAttribute('title', active ? 'Hiện giao diện' : 'Ẩn giao diện');
+    cinemaToggle.setAttribute('aria-pressed', String(active));
+  };
+  const toggleCinema = () => setCinema(!cinemaActive);
+  const isTextEntry = (target: EventTarget | null) => {
+    const element = target instanceof HTMLElement ? target : null;
+    return element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement ||
+      element instanceof HTMLSelectElement || element?.isContentEditable === true;
+  };
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (isTextEntry(event.target)) return;
+    if (event.key === 'Escape' || event.key.toLowerCase() === 'h') {
+      if (cinemaActive) { event.preventDefault(); setCinema(false); }
+    }
+  };
+  const onCanvasDoubleClick = (event: MouseEvent) => {
+    const gallery = document.querySelector<HTMLElement>('#gift-gallery');
+    const letter = document.querySelector<HTMLElement>('[data-letter-modal]');
+    const zoom = document.querySelector<HTMLDialogElement>('.photo-zoom');
+    const opening = document.querySelector<HTMLElement>('[data-gift-opening]');
+    if (gallery && !gallery.hidden || letter && !letter.hidden || zoom?.open || opening && !opening.hidden) return;
+    if (scene?.isBlankAt(event.clientX, event.clientY)) toggleCinema();
+  };
+  cinemaToggle.onclick = toggleCinema;
+  document.addEventListener('keydown', onKeyDown);
+  canvas.addEventListener('dblclick', onCanvasDoubleClick);
+
   const opening = document.querySelector<HTMLElement>('[data-gift-opening]')!;
   if (gift.shared) {
     opening.querySelector('[data-opening-name]')!.textContent = recipientName();
@@ -111,6 +150,9 @@ async function start() {
     disposeRecipient();
     greetingEdit.onclick = greetingSave.onclick = null;
     greetingInput.onkeydown = null;
+    cinemaToggle.onclick = null;
+    document.removeEventListener('keydown', onKeyDown);
+    canvas.removeEventListener('dblclick', onCanvasDoubleClick);
   };
   window.addEventListener('pagehide', (event) => { if (!event.persisted) dispose(); }, {once: true});
   import.meta.hot?.dispose(dispose);

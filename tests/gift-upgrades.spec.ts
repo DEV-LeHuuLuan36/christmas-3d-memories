@@ -149,3 +149,66 @@ test('aurora theme gradients the canopy and custom color is shareable', async ({
   await expect(customInput).toHaveValue('#ff66aa');
   await expect(page.locator('.theme-swatch[data-theme="custom"]')).toHaveClass(/is-active/);
 });
+
+test('publishes complete Open Graph metadata and a valid preview image', async ({page}) => {
+  await page.goto('./');
+  await expect(page.locator('link[rel="icon"][type="image/svg+xml"]')).toHaveAttribute('href', './favicon.svg');
+  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', 'https://dev-lehuuluan36.github.io/christmas-3d-memories/');
+  const required = {
+    'og:type': 'website',
+    'og:locale': 'vi_VN',
+    'og:site_name': 'Christmas 3D Memories',
+    'og:url': 'https://dev-lehuuluan36.github.io/christmas-3d-memories/',
+    'og:title': 'Giáng sinh vui vẻ',
+    'og:description': 'Một món quà Giáng sinh lưu giữ những khoảnh khắc đáng nhớ.',
+    'og:image': 'https://dev-lehuuluan36.github.io/christmas-3d-memories/og-preview.png',
+    'og:image:width': '1200',
+    'og:image:height': '630',
+    'og:image:alt': 'Thiệp Giáng sinh 3D với cây thông ánh sáng champagne',
+    'twitter:card': 'summary_large_image',
+    'twitter:title': 'Giáng sinh vui vẻ',
+    'twitter:description': 'Một món quà Giáng sinh lưu giữ những khoảnh khắc đáng nhớ.',
+    'twitter:image': 'https://dev-lehuuluan36.github.io/christmas-3d-memories/og-preview.png',
+  } as const;
+  for (const [property, content] of Object.entries(required)) {
+    await expect(page.locator(`meta[property="${property}"], meta[name="${property}"]`)).toHaveAttribute('content', content);
+  }
+  const preview = page.locator('img[data-og-preview]').first();
+  await expect(preview).toHaveCount(0);
+  const image = await page.evaluate(async () => {
+    const response = await fetch('./og-preview.png');
+    const blob = await response.blob();
+    const url = URL.createObjectURL(blob);
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    const result = {width: image.naturalWidth, height: image.naturalHeight, size: blob.size, type: blob.type};
+    URL.revokeObjectURL(url);
+    return result;
+  });
+  expect(image).toEqual(expect.objectContaining({width: 1200, height: 630, type: 'image/png'}));
+  expect(image.size).toBeLessThan(250 * 1024);
+});
+
+for (const viewport of [{name:'desktop', width:1440, height:900}, {name:'mobile narrow', width:360, height:640}, {name:'mobile', width:390, height:844}]) {
+  test(`cinema mode toggles cleanly on ${viewport.name}`, async ({page}) => {
+    await page.setViewportSize({width: viewport.width, height: viewport.height});
+    await page.goto('./');
+    const toggle = page.locator('[data-cinema-toggle]');
+    await expect(toggle).toBeVisible();
+    await expect(toggle).toHaveAttribute('aria-label', 'Ẩn giao diện');
+    await toggle.click();
+    await expect(page.locator('html')).toHaveAttribute('data-cinema', 'true');
+    await expect(toggle).toHaveAttribute('aria-label', 'Hiện giao diện');
+    await expect.poll(() => page.evaluate(() => ['.letterhead', '.scene-hint', 'progress', '.gift-actions', '.author-credit']
+      .map(selector => getComputedStyle(document.querySelector(selector)!).pointerEvents === 'none' && getComputedStyle(document.querySelector(selector)!).opacity === '0'))).toEqual([true, true, true, true, true]);
+    await toggle.click();
+    await expect(page.locator('html')).not.toHaveAttribute('data-cinema', 'true');
+    await page.locator('#scene').dblclick({position:{x: 10, y: 10}});
+    await expect(page.locator('html')).toHaveAttribute('data-cinema', 'true');
+    await page.keyboard.press('h');
+    await expect(page.locator('html')).not.toHaveAttribute('data-cinema', 'true');
+    await page.keyboard.press('Escape');
+    await expect(page.locator('html')).not.toHaveAttribute('data-cinema', 'true');
+  });
+}
