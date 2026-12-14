@@ -99,7 +99,6 @@ git diff --check
 
 Repository này dùng GitHub Pages và không chứa secret hoặc dữ liệu riêng tư của người dùng.
 
-## Tác giả & Đồng sáng lập
+## Tác giả
 
-- **Tác giả & Sáng lập:** [**DEV-LeHuuLuan36**](https://github.com/DEV-LeHuuLuan36).
-- **Đồng sáng lập / Hỗ trợ phát triển AI:** **Gemini** — kiến trúc trải nghiệm, định hướng thẩm mỹ và kỹ thuật; **Codex** — triển khai mã nguồn, kiểm thử và CI/CD.
+- **Tác giả:** [**DEV-LeHuuLuan36**](https://github.com/DEV-LeHuuLuan36).

@@ -11,7 +11,7 @@ export function winterLights() {
   root.add(treeGroup);
   const uniforms = {
     uTime: {value: 0},
-    uReveal: {value: 0},
+    uReveal: {value: -0.12},
     uGlobalAlpha: {value: 1},
     uGlow: {value: 0},
     uPixels: {value: 700},
@@ -63,8 +63,8 @@ export function winterLights() {
           tint = color * uThemeTint;
           float alpha = smoothstep(factor.x - .08, factor.x + .06, uReveal);
           opacity = alpha * uGlobalAlpha * (.47 + .52 * factor.z) * (.93 + .07 * sin(factor.x * 82. + uTime))
-            * (1. + uGlow * .28);
-          s = (.025 + .044 * pow(factor.y, 3.)) * (1. + uGlow * .18);
+            * (1. + uGlow * .12);
+          s = (.025 + .044 * pow(factor.y, 3.)) * (1. + uGlow * .06);
           vec4 eye = modelViewMatrix * vec4(p, 1.);
           gl_Position = projectionMatrix * eye;
           gl_PointSize = clamp(s * uPixels / max(1., -eye.z), 1.4, 22.);
@@ -106,7 +106,7 @@ export function winterLights() {
     geometry.setAttribute('color', new T.Float32BufferAttribute(colors, 3));
     const guideUniforms = {
       uTime: {value: 0},
-      uReveal: {value: 0},
+      uReveal: {value: -0.12},
       uGlobalAlpha: {value: 1},
       uPixels: {value: 700},
     };
@@ -124,8 +124,9 @@ export function winterLights() {
         void main() {
           tint = color;
           float reveal = smoothstep(factor.x - .08, factor.x + .06, uReveal);
-          float sparkAlpha = 1. - smoothstep(.95, 1.12, uReveal);
-          float leadingY = min(uReveal, 1.0);
+          float sparkAlpha = smoothstep(-.08, .08, uReveal)
+            * (1. - smoothstep(.88, 1.08, uReveal));
+          float leadingY = clamp(uReveal, 0.0, 1.0);
           float leadingSpark = (1. - smoothstep(.01, .09, abs(factor.x - leadingY))) * sparkAlpha;
           float pulse = .76 + .24 * sin(uTime * 4. + factor.y * 18.);
           opacity = (reveal + leadingSpark * .35) * uGlobalAlpha * (.58 + .35 * pulse);
@@ -324,7 +325,7 @@ export function winterLights() {
       const clampedDt = Math.min(Math.max(dt, 0), .05);
       currentGlow = smoothTo(currentGlow, Math.max(0, glow), clampedDt);
       currentTreeOpacity = globalAlpha;
-      const starFactor = smoothstep(.90, 1.12, reveal);
+      const starFactor = smoothstep(.88, 1.14, reveal);
       currentStarOpacity = starFactor * globalAlpha;
       currentStarScale = starFactor;
       currentRotSpeed = smoothTo(currentRotSpeed, .04 + currentGlow * .012, clampedDt);

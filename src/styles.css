@@ -389,10 +389,14 @@ h1 {
   100% { opacity: 0; transform: translate(-50%, -50%) scale(1.12); filter: blur(9px); letter-spacing: .08em; }
 }
 progress {
+  display: block;
+  box-sizing: border-box;
   grid-row: 4;
   justify-self: center;
   width: min(7rem, 30vw);
+  min-width: 2rem;
   height: 2px;
+  min-height: 2px;
   margin: .18rem 0;
   accent-color: var(--champagne);
 }

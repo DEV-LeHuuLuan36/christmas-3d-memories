@@ -7,6 +7,7 @@ import {winterLights} from './lights';
 type IntroPhase = 'build' | 'glow' | 'reset';
 type DebugState = {
   phase: IntroPhase;
+  phaseElapsed: number;
   buildProgress: number;
   reveal: number;
   globalAlpha: number;
@@ -102,16 +103,17 @@ export function mountExperience(
   const pointer = new T.Vector2();
   const buildDuration = 4000;
   const glowDuration = 4000;
-  const resetDuration = 1200;
+  const resetDuration = 1500;
   const cycleDuration = buildDuration + glowDuration + resetDuration;
   let cycleStart = performance.now();
   let currentCycle = 0;
   let isPhotosVisible = false;
   let memoryCount = initial.length;
   let currentPhase: IntroPhase = 'build';
+  let phaseElapsed = 0;
   let currentProgress = 0;
-  let reveal = 0;
-  let globalAlpha = 1;
+  let reveal = -0.12;
+  let globalAlpha = 0;
   let disposed = false;
   let down: {x: number; y: number} | undefined;
   const activePointers = new Set<number>();
@@ -120,6 +122,7 @@ export function mountExperience(
     const animation = lights.animationState();
     window.__CHRISTMAS_DEBUG__ = {
       phase: currentPhase,
+      phaseElapsed,
       buildProgress: currentProgress,
       reveal: animation.reveal,
       globalAlpha: animation.globalAlpha,
@@ -255,24 +258,38 @@ export function mountExperience(
       onCycle(currentCycle);
     }
     const elapsed = now - cycleStart;
+    phaseElapsed = elapsed < buildDuration
+      ? elapsed
+      : elapsed < buildDuration + glowDuration
+        ? elapsed - buildDuration
+        : elapsed - buildDuration - glowDuration;
     if (elapsed < buildDuration) {
       currentPhase = 'build';
-      reveal = T.MathUtils.clamp((elapsed / buildDuration) * 1.15, 0, 1.15);
-      globalAlpha = 1;
-      currentProgress = Math.min(reveal, 1);
+      reveal = T.MathUtils.lerp(
+        -0.12,
+        1.15,
+        T.MathUtils.clamp(elapsed / buildDuration, 0, 1),
+      );
+      globalAlpha = T.MathUtils.smoothstep(
+        T.MathUtils.clamp(elapsed / 250, 0, 1),
+        0,
+        1,
+      );
+      currentProgress = T.MathUtils.clamp(reveal, 0, 1);
     } else if (elapsed < buildDuration + glowDuration) {
       currentPhase = 'glow';
       reveal = 1.15;
       globalAlpha = 1;
       currentProgress = 1;
       const glowElapsed = (elapsed - buildDuration) / 1000;
-      glow = (1 - Math.cos(glowElapsed * 1.6)) * .5;
+      glow = (1 - Math.cos(glowElapsed * .9)) * .5;
     } else {
       currentPhase = 'reset';
       const resetProgress = (elapsed - buildDuration - glowDuration) / resetDuration;
       reveal = 1.15;
-      globalAlpha = 1 - T.MathUtils.smoothstep(T.MathUtils.clamp(resetProgress, 0, 1), 0, 1);
-      currentProgress = globalAlpha;
+      const fadeProgress = T.MathUtils.clamp(resetProgress / .8, 0, 1);
+      globalAlpha = 1 - T.MathUtils.smoothstep(fadeProgress, 0, 1);
+      currentProgress = 1;
     }
     onProgress(currentProgress);
 
@@ -299,9 +316,10 @@ export function mountExperience(
       cycleStart = performance.now();
       currentCycle = 0;
       currentPhase = 'build';
+      phaseElapsed = 0;
       currentProgress = 0;
-      reveal = 0;
-      globalAlpha = 1;
+      reveal = -0.12;
+      globalAlpha = 0;
       onProgress(currentProgress);
       updateDebug();
     },

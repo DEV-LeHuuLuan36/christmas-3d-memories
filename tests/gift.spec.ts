@@ -17,6 +17,7 @@ type ButterflyDebug = {
 
 type DebugSnapshot = {
   phase: 'build' | 'glow' | 'reset';
+  phaseElapsed?: number;
   buildProgress: number;
   reveal: number;
   globalAlpha: number;
@@ -42,6 +43,7 @@ async function readDebug(page: Page): Promise<DebugSnapshot> {
     const debug = (window as Window & {__CHRISTMAS_DEBUG__: DebugSnapshot}).__CHRISTMAS_DEBUG__;
     return {
       phase: debug.phase,
+      phaseElapsed: debug.phaseElapsed,
       buildProgress: debug.buildProgress,
       reveal: debug.reveal,
       globalAlpha: debug.globalAlpha,
@@ -110,6 +112,54 @@ test('tree loop exposes build, glow and reset phases', async ({page}) => {
   }).toBeGreaterThanOrEqual(1);
   expect(Date.now() - glowStartedAt).toBeGreaterThanOrEqual(3500);
   expect((await readDebug(page)).phase).toBe('build');
+});
+
+test('progress stays visible without shifting the hint or bottom controls', async ({page}) => {
+  await page.goto('./');
+  const progress = page.locator('progress');
+  const hint = page.locator('.scene-hint');
+  const actions = page.locator('.gift-actions').first();
+
+  await expect.poll(async () => (await readDebug(page)).phase, {timeout: 2000}).toBe('build');
+  await expect(progress).toBeVisible();
+  const buildHintBox = await hint.boundingBox();
+  const buildActionsBox = await actions.boundingBox();
+  expect(buildHintBox).not.toBeNull();
+  expect(buildActionsBox).not.toBeNull();
+
+  await expect.poll(async () => (await readDebug(page)).phase, {timeout: 6000}).toBe('glow');
+  await expect(progress).toBeVisible();
+  const glowHintBox = await hint.boundingBox();
+  const glowActionsBox = await actions.boundingBox();
+  expect(glowHintBox).not.toBeNull();
+  expect(glowActionsBox).not.toBeNull();
+  expect(Math.abs(glowHintBox!.y - buildHintBox!.y)).toBeLessThan(0.5);
+  expect(Math.abs(glowActionsBox!.y - buildActionsBox!.y)).toBeLessThan(0.5);
+});
+
+test('tree build starts with a soft fade-in before any visible reveal', async ({page}) => {
+  await page.goto('./');
+
+  const firstBuildFrame = await page.evaluate(async () => {
+    const deadline = performance.now() + 9000;
+    while (performance.now() < deadline) {
+      const debug = window.__CHRISTMAS_DEBUG__ as DebugSnapshot | undefined;
+      if (debug?.phase === 'build' && typeof debug.phaseElapsed === 'number' && debug.phaseElapsed < 50) {
+        return {
+          reveal: debug.reveal,
+          globalAlpha: debug.globalAlpha,
+          phaseElapsed: debug.phaseElapsed,
+        };
+      }
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+    }
+    return null;
+  });
+
+  expect(firstBuildFrame).not.toBeNull();
+  expect(firstBuildFrame!.phaseElapsed).toBeLessThan(50);
+  expect(firstBuildFrame!.reveal).toBeLessThan(0);
+  expect(firstBuildFrame!.globalAlpha).toBeLessThanOrEqual(.25);
 });
 
 test('tree build to glow transition stays continuous', async ({page}) => {
