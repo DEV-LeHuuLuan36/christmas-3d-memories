@@ -66,6 +66,14 @@ button:focus-visible { outline: 2px solid var(--champagne); outline-offset: 3px;
   transition: opacity .25s ease, background .25s ease, border-color .25s ease, transform .2s ease;
 }
 .cinema-toggle:hover, .cinema-toggle:focus-visible { opacity: 1; background: rgb(13 23 41 / 82%); }
+.letterhead,
+.scene-hint,
+progress,
+.gift-actions,
+.author-credit,
+.gift-status {
+  transition: opacity .28s ease;
+}
 html[data-cinema="true"] .letterhead,
 html[data-cinema="true"] .scene-hint,
 html[data-cinema="true"] progress,
@@ -76,7 +84,9 @@ html[data-cinema="true"] .gift-status {
   pointer-events: none;
   transition: opacity .28s ease;
 }
-html[data-cinema="true"] .cinema-toggle { opacity: .58; }
+html[data-cinema="true"] .cinema-toggle { opacity: .28; }
+html[data-cinema="true"] .cinema-toggle:hover,
+html[data-cinema="true"] .cinema-toggle:focus-visible { opacity: .95; }
 
 .letterhead {
   z-index: 1;
@@ -393,7 +403,7 @@ h1 {
   pointer-events: none;
   opacity: 0;
   transform: translate(-50%, .35rem);
-  transition: opacity .25s ease, transform .25s ease;
+  transition: opacity .28s ease, transform .25s ease;
 }
 .gift-status.is-visible { opacity: 1; transform: translate(-50%, 0); }
 .celebration-message {

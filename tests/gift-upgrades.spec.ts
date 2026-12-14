@@ -154,21 +154,22 @@ test('publishes complete Open Graph metadata and a valid preview image', async (
   await page.goto('./');
   await expect(page.locator('link[rel="icon"][type="image/svg+xml"]')).toHaveAttribute('href', './favicon.svg');
   await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', 'https://dev-lehuuluan36.github.io/christmas-3d-memories/');
+  await expect(page.locator('meta[name="description"]')).toHaveAttribute('content', 'Một món quà Giáng sinh 3D lưu giữ những khoảnh khắc đáng nhớ. Chạm để mở thư và ngắm cây thông ánh sáng.');
   const required = {
     'og:type': 'website',
     'og:locale': 'vi_VN',
     'og:site_name': 'Christmas 3D Memories',
     'og:url': 'https://dev-lehuuluan36.github.io/christmas-3d-memories/',
-    'og:title': 'Giáng sinh vui vẻ',
-    'og:description': 'Một món quà Giáng sinh lưu giữ những khoảnh khắc đáng nhớ.',
-    'og:image': 'https://dev-lehuuluan36.github.io/christmas-3d-memories/og-preview.png',
+    'og:title': 'Giáng sinh vui vẻ · Thiệp 3D tương tác',
+    'og:description': 'Một món quà Giáng sinh 3D lưu giữ những khoảnh khắc đáng nhớ. Chạm để mở thư và ngắm cây thông ánh sáng.',
+    'og:image': 'https://dev-lehuuluan36.github.io/christmas-3d-memories/og-preview.png?v=2',
     'og:image:width': '1200',
     'og:image:height': '630',
     'og:image:alt': 'Thiệp Giáng sinh 3D với cây thông ánh sáng champagne',
     'twitter:card': 'summary_large_image',
-    'twitter:title': 'Giáng sinh vui vẻ',
-    'twitter:description': 'Một món quà Giáng sinh lưu giữ những khoảnh khắc đáng nhớ.',
-    'twitter:image': 'https://dev-lehuuluan36.github.io/christmas-3d-memories/og-preview.png',
+    'twitter:title': 'Giáng sinh vui vẻ · Thiệp 3D tương tác',
+    'twitter:description': 'Một món quà Giáng sinh 3D lưu giữ những khoảnh khắc đáng nhớ. Chạm để mở thư và ngắm cây thông ánh sáng.',
+    'twitter:image': 'https://dev-lehuuluan36.github.io/christmas-3d-memories/og-preview.png?v=2',
   } as const;
   for (const [property, content] of Object.entries(required)) {
     await expect(page.locator(`meta[property="${property}"], meta[name="${property}"]`)).toHaveAttribute('content', content);
@@ -197,9 +198,15 @@ for (const viewport of [{name:'desktop', width:1440, height:900}, {name:'mobile 
     const toggle = page.locator('[data-cinema-toggle]');
     await expect(toggle).toBeVisible();
     await expect(toggle).toHaveAttribute('aria-label', 'Ẩn giao diện');
+    for (const selector of ['.letterhead', '.scene-hint', 'progress', '.gift-actions', '.author-credit', '.gift-status']) {
+      await expect(page.locator(selector).first()).toHaveCSS('transition-duration', /0\.28s/);
+    }
     await toggle.click();
     await expect(page.locator('html')).toHaveAttribute('data-cinema', 'true');
     await expect(toggle).toHaveAttribute('aria-label', 'Hiện giao diện');
+    await toggle.evaluate((element) => (element as HTMLButtonElement).blur());
+    await page.mouse.move(2, 2);
+    await expect(toggle).toHaveCSS('opacity', '0.28');
     await expect.poll(() => page.evaluate(() => ['.letterhead', '.scene-hint', 'progress', '.gift-actions', '.author-credit']
       .map(selector => getComputedStyle(document.querySelector(selector)!).pointerEvents === 'none' && getComputedStyle(document.querySelector(selector)!).opacity === '0'))).toEqual([true, true, true, true, true]);
     await toggle.click();
