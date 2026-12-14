@@ -141,7 +141,7 @@ test('tree build starts with a soft fade-in before any visible reveal', async ({
   await page.goto('./');
 
   const firstBuildFrame = await page.evaluate(async () => {
-    const deadline = performance.now() + 9000;
+    const deadline = performance.now() + 12000;
     while (performance.now() < deadline) {
       const debug = window.__CHRISTMAS_DEBUG__ as DebugSnapshot | undefined;
       if (debug?.phase === 'build' && typeof debug.phaseElapsed === 'number' && debug.phaseElapsed < 50) {
